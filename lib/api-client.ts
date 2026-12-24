@@ -36,6 +36,10 @@ const delay = (ms = 500) => new Promise((resolve) => setTimeout(resolve, ms));
 const generateId = () =>
   `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
+// ETB is already the payout currency, so it converts 1 to 1
+const getRateToEtb = (currency: string) =>
+  currency === "ETB" ? 1 : currentExchangeRate.usdToEtb;
+
 // In-memory storage for mock data (simulates database)
 const getInitialStorage = () => ({
   users: [mockUser],
@@ -581,7 +585,7 @@ export const apiClient = {
       }
 
       // Get exchange rate
-      const exchangeRate = currentExchangeRate.usdToEtb;
+      const exchangeRate = getRateToEtb(data.currency);
 
       // Create transaction
       const transaction = {
@@ -1158,7 +1162,7 @@ export const apiClient = {
       const total = amount + fee;
 
       // Get exchange rate
-      const exchangeRate = currentExchangeRate.usdToEtb;
+      const exchangeRate = getRateToEtb(currency);
       const convertedAmount = amount * exchangeRate;
 
       return createResponse({
@@ -1206,7 +1210,11 @@ export const apiClient = {
       const totalCost = data.amount + fee;
 
       // Check balance
-      if (storage.walletBalances.usd < totalCost) {
+      const balance =
+        data.currency === "ETB"
+          ? storage.walletBalances.etb
+          : storage.walletBalances.usd;
+      if (balance < totalCost) {
         return createErrorResponse("TRANSACTION_004", "Insufficient balance");
       }
 

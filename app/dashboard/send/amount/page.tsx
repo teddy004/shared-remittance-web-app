@@ -177,6 +177,8 @@ export default function SendAmountPage() {
       ? 56.8 // Default if no bank rate available
       : currency === "USD"
       ? 56.8
+      : currency === "ETB"
+      ? 1 // Already in ETB, nothing to convert
       : 0; // Placeholder rates for other currencies
 
   const recipientReceives = numericAmount * bankRate;

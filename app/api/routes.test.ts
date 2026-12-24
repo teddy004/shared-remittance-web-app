@@ -4,6 +4,8 @@ import { POST as register } from "./auth/register/route";
 import { GET as getRecipients } from "./recipients/route";
 import { POST as cancelRequest } from "./requests/[id]/cancel/route";
 import { GET as getRequests, POST as createRequest } from "./requests/route";
+import { POST as calculateFees } from "./send/calculate-fees/route";
+import { POST as initiateSend } from "./send/initiate/route";
 import { GET as getTransactions } from "./transactions/route";
 import { GET as getBalance } from "./wallet/balance/route";
 
@@ -67,4 +69,23 @@ it("accepts the token issued at sign-up", async () => {
 
   const transactions = await getTransactions(request(session.data.token));
   expect(transactions.status).toBe(200);
+});
+
+it("converts ETB 1 to 1 and checks the ETB balance", async () => {
+  // The demo wallet holds $50 and 200,000 ETB
+  const send = async (amount: number, currency: string) =>
+    (
+      await initiateSend(
+        request(undefined, { recipientId: "1", amount, currency })
+      )
+    ).status;
+  expect(await send(1000, "ETB")).toBe(200);
+  expect(await send(200_000, "ETB")).toBe(400); // no room for the fee
+  expect(await send(1000, "USD")).toBe(400);
+  expect(await send(20, "USD")).toBe(200);
+
+  const fees = await (
+    await calculateFees(request(undefined, { amount: 1000, currency: "ETB" }))
+  ).json();
+  expect(fees.data).toMatchObject({ exchangeRate: 1, convertedAmount: 1000 });
 });
