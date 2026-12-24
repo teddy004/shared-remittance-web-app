@@ -56,14 +56,7 @@ const getInitialStorage = () => ({
   linkedBanks: [] as any[], // Added for bank integration
 });
 
-// Lazy initialization to avoid build-time issues
-let storage: ReturnType<typeof getInitialStorage>;
-const getStorage = () => {
-  if (!storage) {
-    storage = getInitialStorage();
-  }
-  return storage;
-};
+const storage = getInitialStorage();
 
 // Type definitions for API responses
 interface WalletBalanceResponse {
@@ -192,8 +185,7 @@ export const apiClient = {
       await delay(800);
 
       // Validate email uniqueness
-      const currentStorage = getStorage();
-      const existingUser = currentStorage.users.find(
+      const existingUser = storage.users.find(
         (u) => u.email === data.email
       );
       if (existingUser) {
@@ -213,12 +205,12 @@ export const apiClient = {
         avatar: "", // Assuming avatar is a new field
       };
 
-      currentStorage.users.push(newUser);
+      storage.users.push(newUser);
 
       // Generate session token
       const token = `mock_token_${generateId()}`;
       const expiresIn = 3600 * 24 * 7; // 7 days
-      currentStorage.sessions.set(token, {
+      storage.sessions.set(token, {
         userId: newUser.id,
         expiresAt: Date.now() + expiresIn * 1000,
       });
@@ -241,8 +233,7 @@ export const apiClient = {
       await delay(600);
 
       // For demo purposes, find user by email or accept any valid email format
-      const currentStorage = getStorage();
-      let user = currentStorage.users.find((u) => u.email === data.email);
+      let user = storage.users.find((u) => u.email === data.email);
 
       // If user doesn't exist and email looks valid, create demo user
       if (!user && data.email && data.email.includes("@")) {
@@ -260,7 +251,7 @@ export const apiClient = {
           kycStatus: "approved" as const,
           avatar: "",
         };
-        currentStorage.users.push(user);
+        storage.users.push(user);
       }
 
       // Accept any password for demo purposes
@@ -271,7 +262,7 @@ export const apiClient = {
       // Generate session token
       const token = `mock_token_${generateId()}`;
       const expiresIn = 3600 * 24 * 7; // 7 days
-      currentStorage.sessions.set(token, {
+      storage.sessions.set(token, {
         userId: user.id,
         expiresAt: Date.now() + expiresIn * 1000,
       });

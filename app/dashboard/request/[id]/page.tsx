@@ -18,6 +18,7 @@ import {
   Share2,
   Trash2,
 } from "@/lib/icons";
+import { authHeaders } from "@/lib/auth-headers";
 import { useState, useEffect } from "react";
 
 export default function RequestDetailPage() {
@@ -33,8 +34,9 @@ export default function RequestDetailPage() {
 
   const loadRequest = async () => {
     try {
-      // Demo - no auth required
-      const res = await fetch(`/api/requests/${params.id}`);
+      const res = await fetch(`/api/requests/${params.id}`, {
+        headers: authHeaders(),
+      });
       const data = await res.json();
       if (data.success) {
         setRequest(data.data);
@@ -115,6 +117,7 @@ export default function RequestDetailPage() {
     try {
       const res = await fetch(`/api/requests/${request.id}/cancel`, {
         method: "POST",
+        headers: authHeaders(),
       });
       const data = await res.json();
       if (data.success) {

@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Plus, Clock, CheckCircle2, XCircle, Send } from "@/lib/icons";
 import { useRouter } from "next/navigation";
+import { authHeaders } from "@/lib/auth-headers";
 
 export default function RequestMoneyPage() {
   const router = useRouter();
@@ -39,8 +40,7 @@ export default function RequestMoneyPage() {
 
   const loadRequests = async () => {
     try {
-      // Demo - no auth required
-      const res = await fetch("/api/requests");
+      const res = await fetch("/api/requests", { headers: authHeaders() });
       const data = await res.json();
       if (data.success) {
         setRequests(data.data);

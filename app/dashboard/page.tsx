@@ -26,6 +26,7 @@ import {
   ArrowRight,
 } from "@/lib/icons";
 import { useAuth } from "@/lib/auth-context";
+import { authHeaders } from "@/lib/auth-headers";
 import {
   fetchAllExchangeRates,
   currencyInfo,
@@ -63,7 +64,9 @@ export default function DashboardPage() {
         setWalletBalance(balanceData.data);
       }
 
-      const txRes = await fetch("/api/transactions?limit=5");
+      const txRes = await fetch("/api/transactions?limit=5", {
+        headers: authHeaders(),
+      });
       const txData = await txRes.json();
       if (txData.success) {
         setTransactions(txData.data);
