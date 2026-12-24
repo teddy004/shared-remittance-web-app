@@ -12,6 +12,7 @@ interface TransactionRowProps {
     type: "sent" | "received" | "request";
     status: "completed" | "pending" | "failed";
     amount: number;
+    currency?: string;
     date: string;
   }
   onClick?: () => void
@@ -72,7 +73,9 @@ export function TransactionRow({ transaction, onClick }: TransactionRowProps) {
               isSent ? "text-destructive" : isReceived ? "text-success" : "text-foreground",
             )}
           >
-            {isSent ? "-" : "+"}${transaction.amount.toFixed(2)}
+            {isSent ? "-" : "+"}
+            {transaction.currency === "ETB" ? "ETB " : "$"}
+            {transaction.amount.toFixed(2)}
           </p>
         </div>
         <div className="flex items-center justify-between">

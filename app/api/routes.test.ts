@@ -5,6 +5,7 @@ import { GET as getRecipients } from "./recipients/route";
 import { POST as cancelRequest } from "./requests/[id]/cancel/route";
 import { GET as getRequests, POST as createRequest } from "./requests/route";
 import { POST as calculateFees } from "./send/calculate-fees/route";
+import { POST as confirmSend } from "./send/confirm/route";
 import { POST as initiateSend } from "./send/initiate/route";
 import { GET as getTransactions } from "./transactions/route";
 import { GET as getBalance } from "./wallet/balance/route";
@@ -88,4 +89,72 @@ it("converts ETB 1 to 1 and checks the ETB balance", async () => {
     await calculateFees(request(undefined, { amount: 1000, currency: "ETB" }))
   ).json();
   expect(fees.data).toMatchObject({ exchangeRate: 1, convertedAmount: 1000 });
+});
+
+describe("confirming a transfer", () => {
+  const start = async (body: object) =>
+    (
+      await (
+        await initiateSend(request(undefined, { recipientId: "1", ...body }))
+      ).json()
+    ).data?.transactionId;
+  const confirm = (transactionId: string) =>
+    confirmSend(request(undefined, { transactionId, otp: "000000" }));
+  const balance = async () => (await (await getBalance(request())).json()).data;
+
+  it("debits the right balance once and records the transfer", async () => {
+    const before = await balance();
+    const usd = await start({ amount: 20, currency: "USD", exchangeRate: 149.8 });
+    expect((await balance()).usd).toBe(before.usd); // nothing taken yet
+
+    // Two confirmations at the same time, then one more
+    const results = await Promise.all([confirm(usd), confirm(usd)]);
+    results.push(await confirm(usd));
+    const bodies = await Promise.all(results.map((r) => r.json()));
+    expect(bodies[0].data).toMatchObject({
+      id: usd,
+      amount: 20,
+      currency: "USD",
+      fee: 2.99,
+      exchangeRate: 149.8,
+      recipientName: "Tigist Alemu",
+    });
+    expect(new Set(bodies.map((b) => b.data.referenceNumber)).size).toBe(1);
+
+    const etb = await start({ amount: 1000, currency: "ETB" });
+    await confirm(etb);
+
+    const after = await balance();
+    expect(after.usd).toBeCloseTo(before.usd - 22.99, 5);
+    expect(after.etb).toBeCloseTo(before.etb - 1010, 5);
+
+    const session = await (
+      await login(request(undefined, { email: "a@example.com", password: "x" }))
+    ).json();
+    const history = await (
+      await getTransactions(request(session.data.token))
+    ).json();
+    const ids = history.data.map((t: any) => t.id);
+    expect(ids.slice(0, 2)).toEqual([etb, usd]);
+    expect(ids.filter((id: string) => id === usd)).toHaveLength(1);
+  }, 20_000);
+
+  it("rejects unknown, unaffordable and invalid transfers", async () => {
+    expect((await confirm("made-up")).status).toBe(400);
+
+    // Both fit the balance when started, but not one after the other
+    const { usd } = await balance();
+    const amount = Math.floor(usd - 3);
+    const [first, second] = [
+      await start({ amount, currency: "USD" }),
+      await start({ amount, currency: "USD" }),
+    ];
+    expect((await confirm(first)).status).toBe(200);
+    const left = (await balance()).usd;
+    expect((await confirm(second)).status).toBe(400);
+    expect((await balance()).usd).toBe(left);
+
+    expect(await start({ amount: "5", currency: "ETB" })).toBeUndefined();
+    expect(await start({ amount: 5, currency: "EUR" })).toBeUndefined();
+  }, 20_000);
 });

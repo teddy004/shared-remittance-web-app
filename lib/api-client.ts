@@ -40,11 +40,30 @@ const generateId = () =>
 const getRateToEtb = (currency: string) =>
   currency === "ETB" ? 1 : currentExchangeRate.usdToEtb;
 
+// A transfer that was started and is waiting to be confirmed
+interface PendingTransfer {
+  recipientId: string;
+  recipientName: string;
+  amount: number;
+  currency: "USD" | "ETB";
+  fee: number;
+  exchangeRate: number;
+  message?: string;
+  expiresAt: number;
+  result?: TransactionResponse; // Set once confirmed
+}
+
+// Matches the rate lock shown on the review page
+const TRANSFER_EXPIRY_MS = 10 * 60 * 1000;
+
+const roundToCents = (value: number) => Math.round(value * 100) / 100;
+
 // In-memory storage for mock data (simulates database)
 const getInitialStorage = () => ({
   users: [mockUser],
   recipients: [...mockRecipients],
   transactions: [...mockTransactions] as any[],
+  pendingTransfers: new Map<string, PendingTransfer>(),
   walletBalances: { ...mockWalletBalances },
   moneyRequests: [...mockRequests],
   sessions: new Map<string, { userId: string; expiresAt: number }>(),
@@ -1176,7 +1195,10 @@ export const apiClient = {
 
     async initiate(
       token: string | undefined,
-      data: CreateTransactionRequest & { requireOTP?: boolean }
+      data: CreateTransactionRequest & {
+        requireOTP?: boolean;
+        exchangeRate?: number;
+      }
     ): Promise<
       ApiResponse<{
         transactionId: string;
@@ -1201,17 +1223,24 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!Number.isFinite(data.amount) || data.amount <= 0) {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
       }
 
+      const currency = data.currency ?? "USD";
+      if (currency !== "USD" && currency !== "ETB") {
+        return createErrorResponse("TRANSACTION_005", "Unsupported currency");
+      }
+
       // Calculate fee
-      const fee = data.amount > 100 ? data.amount * 0.01 : 2.99;
+      const fee = roundToCents(
+        data.amount > 100 ? data.amount * 0.01 : 2.99
+      );
       const totalCost = data.amount + fee;
 
       // Check balance
       const balance =
-        data.currency === "ETB"
+        currency === "ETB"
           ? storage.walletBalances.etb
           : storage.walletBalances.usd;
       if (balance < totalCost) {
@@ -1229,6 +1258,28 @@ export const apiClient = {
 
       // Create pending transaction
       const transactionId = generateId();
+
+      // Keep the rate the user was quoted, which depends on the bank they chose
+      const isQuoteValid =
+        currency === "USD" &&
+        Number.isFinite(data.exchangeRate) &&
+        data.exchangeRate! > 0;
+
+      for (const [id, transfer] of storage.pendingTransfers) {
+        if (transfer.expiresAt < Date.now()) {
+          storage.pendingTransfers.delete(id);
+        }
+      }
+      storage.pendingTransfers.set(transactionId, {
+        recipientId: recipient.id,
+        recipientName: recipient.name,
+        amount: data.amount,
+        currency,
+        fee,
+        exchangeRate: isQuoteValid ? data.exchangeRate! : getRateToEtb(currency),
+        message: data.message,
+        expiresAt: Date.now() + TRANSFER_EXPIRY_MS,
+      });
 
       return createResponse({
         transactionId,
@@ -1252,20 +1303,58 @@ export const apiClient = {
       // In real app, verify OTP if required
       // For mock, skip OTP verification
 
-      // This would normally retrieve the pending transaction
-      // For mock, we'll just return success with proper details
-      return createResponse<TransactionResponse>({
+      const transfer = storage.pendingTransfers.get(transactionId);
+      if (!transfer || transfer.expiresAt < Date.now()) {
+        return createErrorResponse(
+          "TRANSACTION_006",
+          "Transfer not found or expired. Please start again."
+        );
+      }
+
+      // Confirming again returns the same result instead of charging twice
+      if (transfer.result) {
+        return createResponse(transfer.result);
+      }
+
+      // The balance may have changed since the transfer was started
+      const wallet = transfer.currency === "ETB" ? "etb" : "usd";
+      const totalCost = transfer.amount + transfer.fee;
+      if (storage.walletBalances[wallet] < totalCost) {
+        return createErrorResponse("TRANSACTION_004", "Insufficient balance");
+      }
+      storage.walletBalances[wallet] = roundToCents(
+        storage.walletBalances[wallet] - totalCost
+      );
+
+      const transaction = {
         id: transactionId,
-        status: "completed",
-        amount: 100,
-        currency: "USD",
-        fee: 2.99,
-        exchangeRate: currentExchangeRate.usdToEtb,
-        recipientName: "Mock Recipient",
+        type: "sent" as const,
+        recipientId: transfer.recipientId,
+        recipientName: transfer.recipientName,
+        amount: transfer.amount,
+        currency: transfer.currency,
+        status: "completed" as const,
+        date: new Date().toISOString(),
+        fee: transfer.fee,
+        exchangeRate: transfer.exchangeRate,
+        message: transfer.message,
         referenceNumber: generateReferenceNumber(),
-        createdAt: new Date().toISOString(),
+      };
+      storage.transactions.unshift(transaction);
+
+      transfer.result = {
+        id: transaction.id,
+        status: transaction.status,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        fee: transaction.fee,
+        exchangeRate: transaction.exchangeRate,
+        recipientName: transaction.recipientName,
+        referenceNumber: transaction.referenceNumber,
+        createdAt: transaction.date,
         estimatedDelivery: new Date(Date.now() + 10 * 60 * 1000).toISOString(), // 10 minutes for faster feedback
-      });
+      };
+      return createResponse(transfer.result);
     },
   },
 
