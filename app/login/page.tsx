@@ -25,6 +25,7 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
+  const { setSession } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,10 +48,7 @@ export default function LoginPage() {
       const data = await response.json();
 
       if (data.success) {
-        // Store auth data
-        localStorage.setItem("auth_token", data.data.token);
-        localStorage.setItem("user_data", JSON.stringify(data.data.user));
-
+        setSession(data.data.token, data.data.user);
         router.push("/dashboard");
       } else {
         setError(data.error?.message || "Login failed");
