@@ -26,7 +26,11 @@ import type {
   KYCSubmissionRequest,
   KYCStatusResponse,
 } from "./api-types";
-import { currentExchangeRate, fetchRealExchangeRate } from "./exchange-rates";
+import {
+  currentExchangeRate,
+  fetchRealExchangeRate,
+  getBankExchangeRates,
+} from "./exchange-rates";
 import { generateReferenceNumber, secureRandomDigits } from "./secure-random";
 
 // Simulated delay for realistic API behavior
@@ -44,6 +48,9 @@ const getRateToEtb = (currency: string) =>
 interface PendingTransfer {
   recipientId: string;
   recipientName: string;
+  recipientPhone: string;
+  recipientAccount: string;
+  bankName?: string;
   amount: number;
   currency: "USD" | "ETB";
   fee: number;
@@ -1198,6 +1205,7 @@ export const apiClient = {
       data: CreateTransactionRequest & {
         requireOTP?: boolean;
         exchangeRate?: number;
+        bank?: string;
       }
     ): Promise<
       ApiResponse<{
@@ -1265,6 +1273,8 @@ export const apiClient = {
         Number.isFinite(data.exchangeRate) &&
         data.exchangeRate! > 0;
 
+      const banks = await getBankExchangeRates();
+
       for (const [id, transfer] of storage.pendingTransfers) {
         if (transfer.expiresAt < Date.now()) {
           storage.pendingTransfers.delete(id);
@@ -1273,6 +1283,9 @@ export const apiClient = {
       storage.pendingTransfers.set(transactionId, {
         recipientId: recipient.id,
         recipientName: recipient.name,
+        recipientPhone: recipient.phone,
+        recipientAccount: recipient.accountNumber,
+        bankName: data.bank ? banks[data.bank]?.name : undefined,
         amount: data.amount,
         currency,
         fee,
@@ -1331,6 +1344,9 @@ export const apiClient = {
         type: "sent" as const,
         recipientId: transfer.recipientId,
         recipientName: transfer.recipientName,
+        recipientPhone: transfer.recipientPhone,
+        recipientAccount: transfer.recipientAccount,
+        bankName: transfer.bankName,
         amount: transfer.amount,
         currency: transfer.currency,
         status: "completed" as const,

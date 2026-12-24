@@ -7,6 +7,7 @@ import { GET as getRequests, POST as createRequest } from "./requests/route";
 import { POST as calculateFees } from "./send/calculate-fees/route";
 import { POST as confirmSend } from "./send/confirm/route";
 import { POST as initiateSend } from "./send/initiate/route";
+import { GET as getTransaction } from "./transactions/[id]/route";
 import { GET as getTransactions } from "./transactions/route";
 import { GET as getBalance } from "./wallet/balance/route";
 
@@ -104,7 +105,12 @@ describe("confirming a transfer", () => {
 
   it("debits the right balance once and records the transfer", async () => {
     const before = await balance();
-    const usd = await start({ amount: 20, currency: "USD", exchangeRate: 149.8 });
+    const usd = await start({
+      amount: 20,
+      currency: "USD",
+      exchangeRate: 149.8,
+      bank: "cbe",
+    });
     expect((await balance()).usd).toBe(before.usd); // nothing taken yet
 
     // Two confirmations at the same time, then one more
@@ -137,6 +143,17 @@ describe("confirming a transfer", () => {
     const ids = history.data.map((t: any) => t.id);
     expect(ids.slice(0, 2)).toEqual([etb, usd]);
     expect(ids.filter((id: string) => id === usd)).toHaveLength(1);
+
+    // Everything the receipt page shows
+    const receipt = await getTransaction(request(session.data.token), {
+      params: { id: usd },
+    });
+    expect((await receipt.json()).data).toMatchObject({
+      recipientPhone: "+251-911-234567",
+      recipientAccount: "1000123456789",
+      bankName: "Commercial Bank of Ethiopia (CBE)",
+      referenceNumber: bodies[0].data.referenceNumber,
+    });
   }, 20_000);
 
   it("rejects unknown, unaffordable and invalid transfers", async () => {
