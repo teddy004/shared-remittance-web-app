@@ -45,8 +45,12 @@ export default function TransactionReceiptPage() {
           headers: authHeaders(),
         });
         const data = await res.json();
-        // Only transfers the user sent have a receipt
-        if (data.success && data.data.type === "sent") {
+        // Only completed transfers the user sent have a receipt
+        if (
+          data.success &&
+          data.data.type === "sent" &&
+          data.data.status === "completed"
+        ) {
           setTransaction(data.data);
         } else if (data.error?.code?.startsWith("AUTH_")) {
           setError("Please log in to view this receipt.");

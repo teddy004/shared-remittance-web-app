@@ -45,7 +45,11 @@ export function TransactionRow({ transaction, onClick }: TransactionRowProps) {
   return (
     <button
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-lg p-3 text-left transition-colors hover:bg-muted/50"
+      disabled={!onClick}
+      className={cn(
+        "flex w-full items-center gap-3 rounded-lg p-3 text-left transition-colors",
+        onClick && "cursor-pointer hover:bg-muted/50",
+      )}
     >
       <div className="relative">
         <Avatar className="h-10 w-10">

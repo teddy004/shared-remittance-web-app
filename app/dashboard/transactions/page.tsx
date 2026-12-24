@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -19,6 +20,7 @@ interface Transaction {
 }
 
 export default function TransactionsPage() {
+  const router = useRouter()
   const [searchQuery, setSearchQuery] = useState("")
   const [filterType, setFilterType] = useState("all")
   const [filterStatus, setFilterStatus] = useState("all")
@@ -148,7 +150,16 @@ export default function TransactionsPage() {
         <CardContent className="space-y-2">
           {filteredTransactions.length > 0 ? (
             filteredTransactions.map((transaction) => (
-              <TransactionRow key={transaction.id} transaction={transaction} />
+              <TransactionRow
+                key={transaction.id}
+                transaction={transaction}
+                // Only completed transfers the user sent have a receipt
+                onClick={
+                  transaction.type === "sent" && transaction.status === "completed"
+                    ? () => router.push(`/dashboard/transactions/${transaction.id}/receipt`)
+                    : undefined
+                }
+              />
             ))
           ) : (
             <div className="flex flex-col items-center justify-center py-12 text-center">
