@@ -42,7 +42,6 @@ export default function RequestMoneyPage() {
       // Demo - no auth required
       const res = await fetch("/api/requests");
       const data = await res.json();
-      console.log("[v0] Requests API response:", data);
       if (data.success) {
         setRequests(data.data);
         console.log("[v0] Loaded requests:", data.data.length);

@@ -36,10 +36,8 @@ export default function RequestDetailPage() {
       // Demo - no auth required
       const res = await fetch(`/api/requests/${params.id}`);
       const data = await res.json();
-      console.log("[v0] Request detail API response:", data);
       if (data.success) {
         setRequest(data.data);
-        console.log("[v0] Loaded request:", data.data);
       } else {
         console.error("[v0] Request not found:", data.error);
       }

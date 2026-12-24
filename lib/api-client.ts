@@ -27,6 +27,7 @@ import type {
   KYCStatusResponse,
 } from "./api-types";
 import { currentExchangeRate, fetchRealExchangeRate } from "./exchange-rates";
+import { generateReferenceNumber, secureRandomDigits } from "./secure-random";
 
 // Simulated delay for realistic API behavior
 const delay = (ms = 500) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -34,15 +35,6 @@ const delay = (ms = 500) => new Promise((resolve) => setTimeout(resolve, ms));
 // Generate unique IDs
 const generateId = () =>
   `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
-// Generate reference numbers
-const generateReferenceNumber = () => {
-  const year = new Date().getFullYear();
-  const random = Math.floor(Math.random() * 999999)
-    .toString()
-    .padStart(6, "0");
-  return `ZMN-${year}-${random}`;
-};
 
 // In-memory storage for mock data (simulates database)
 const getInitialStorage = () => ({
@@ -269,7 +261,6 @@ export const apiClient = {
           avatar: "",
         };
         currentStorage.users.push(user);
-        console.log(`[v0] Demo user created: ${user.email}`);
       }
 
       // Accept any password for demo purposes
@@ -307,7 +298,7 @@ export const apiClient = {
       clearExpiredOTPs();
 
       // Generate 6-digit OTP
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
+      const code = secureRandomDigits(6);
 
       const otpMap = getOTPStorage();
       otpMap.set(email, {
@@ -315,8 +306,6 @@ export const apiClient = {
         expiresAt: Date.now() + 5 * 60 * 1000, // 5 minutes
       });
       setOTPStorage(otpMap);
-
-      console.log(`[v0] OTP for ${email}: ${code}`); // For testing
 
       return createResponse({ message: "OTP sent successfully", code });
     },
@@ -332,13 +321,6 @@ export const apiClient = {
 
       const otpMap = getOTPStorage();
       const stored = otpMap.get(data.email);
-
-      console.log("[v0] OTP verification attempt:", {
-        email: data.email,
-        providedCode: data.code,
-        storedCode: stored?.code,
-        hasStored: !!stored,
-      });
 
       if (!stored) {
         return createErrorResponse("AUTH_003", "OTP not found or expired");
@@ -757,7 +739,6 @@ export const apiClient = {
 
       // Validate phone number
       if (!data.phone || data.phone.length < 10) {
-        console.log("[v0] Phone validation failed:", data.phone);
         return createErrorResponse("RECIPIENT_002", "Invalid phone number");
       }
 
@@ -768,12 +749,6 @@ export const apiClient = {
         !data.accountType ||
         !data.country
       ) {
-        console.log("[v0] Missing required fields:", {
-          name: data.name,
-          accountNumber: data.accountNumber,
-          accountType: data.accountType,
-          country: data.country,
-        });
         return createErrorResponse("RECIPIENT_003", "Missing required fields");
       }
 
@@ -993,10 +968,8 @@ export const apiClient = {
       };
 
       storage.moneyRequests.unshift(request);
-      console.log("[v0] New request added to storage:", request);
 
       // In real app, send notification to recipient via email/SMS
-      console.log(`[v0] Money request sent to ${data.fromEmail}`);
 
       return createResponse<MoneyRequestResponse>({
         id: request.id,
@@ -1562,7 +1535,7 @@ export const apiClient = {
       // In real app, file SAR (Suspicious Activity Report) with FinCEN
       const reportId = `SAR-${generateId()}`;
 
-      console.log(`[v0] Suspicious activity reported: ${reportId}`, data);
+      console.log(`[v0] Suspicious activity reported: ${reportId}`);
 
       return createResponse({
         reportId,
@@ -2336,8 +2309,6 @@ export const apiClient = {
 
       linkedBanks.push(bankAccount);
       setLinkedBanks(linkedBanks);
-
-      console.log("[v0] Bank account linked:", bankAccount.bankName, last4);
 
       return createResponse({
         accountId: bankAccount.id,

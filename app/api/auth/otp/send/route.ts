@@ -6,7 +6,11 @@ export async function POST(request: NextRequest) {
     const { email } = await request.json()
     const response = await apiClient.auth.sendOTP(email)
 
-    return NextResponse.json(response)
+    // Never return the code: the caller must prove they received it.
+    return NextResponse.json({
+      ...response,
+      data: response.data && { message: response.data.message },
+    })
   } catch (error) {
     return NextResponse.json(
       {

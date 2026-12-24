@@ -34,10 +34,8 @@ export async function POST(request: NextRequest) {
     // if (!token) { /* validation */ }
 
     const body: CreateRecipientRequest = await request.json();
-    console.log("[v0] Creating recipient with data:", body);
 
     const response = await apiClient.recipients.create("demo_token", body);
-    console.log("[v0] API client response:", response);
 
     return NextResponse.json(response, {
       status: response.success ? 200 : 400,

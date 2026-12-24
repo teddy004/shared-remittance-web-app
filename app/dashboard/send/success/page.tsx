@@ -4,17 +4,19 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { generateReferenceNumber } from "@/lib/secure-random"
 import { CheckCircle2, Download, Send, Home } from "lucide-react"
 
 export default function SendSuccessPage() {
   const [showAnimation, setShowAnimation] = useState(false)
+  const [referenceNumber, setReferenceNumber] = useState("")
   const router = useRouter()
 
   useEffect(() => {
+    // Set after mount so it stays the same across renders and hydration.
+    setReferenceNumber(generateReferenceNumber())
     setTimeout(() => setShowAnimation(true), 100)
   }, [])
-
-  const referenceNumber = "ZMN-2025-" + Math.floor(Math.random() * 900000 + 100000)
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">

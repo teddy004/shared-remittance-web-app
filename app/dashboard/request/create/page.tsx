@@ -66,11 +66,9 @@ export default function CreateRequestPage() {
       });
 
       const data = await res.json();
-      console.log("[v0] API Response:", data);
 
       if (data.success) {
         const requestData = data.data;
-        console.log("[v0] Request created successfully:", requestData);
 
         // Navigate to share page with request data
         const params = new URLSearchParams({
