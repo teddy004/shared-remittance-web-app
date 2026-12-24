@@ -9,7 +9,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { apiClient } from "@/lib/api-client"
+import { useAuth } from "@/lib/auth-context"
+import { authHeaders } from "@/lib/auth-headers"
 import { Loader2 } from "@/lib/icons"
 
 export default function ProfileSetupPage() {
@@ -25,6 +26,7 @@ export default function ProfileSetupPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState("")
   const router = useRouter()
+  const { user, setSession } = useAuth()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -32,18 +34,28 @@ export default function ProfileSetupPage() {
     setIsLoading(true)
 
     try {
-      const token = localStorage.getItem("auth_token") || sessionStorage.getItem("session_token") || ""
-      const response = await apiClient.user.updateProfile(token, {
-        name: formData.fullName,
-        country: formData.country,
-        dateOfBirth: formData.dateOfBirth,
-        nationality: formData.nationality,
-        address: formData.address,
-        occupation: formData.occupation,
+      const res = await fetch("/api/user/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({
+          name: formData.fullName,
+          country: formData.country,
+          dateOfBirth: formData.dateOfBirth,
+          nationality: formData.nationality,
+          address: formData.address,
+          occupation: formData.occupation,
+        }),
       })
+      const response = await res.json()
 
       if (!response.success) {
         throw new Error(response.error?.message || "Failed to update profile")
+      }
+
+      // Show the new name straight away instead of the one taken from the email
+      const token = localStorage.getItem("auth_token")
+      if (token && user) {
+        setSession(token, { ...user, name: formData.fullName })
       }
 
       router.push("/onboarding/kyc")

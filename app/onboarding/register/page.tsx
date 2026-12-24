@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Eye, EyeOff, Check, X, Loader2 } from "@/lib/icons"
 import { cn } from "@/lib/utils"
-import { apiClient } from "@/lib/api-client"
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false)
@@ -38,12 +37,17 @@ export default function RegisterPage() {
     setIsLoading(true)
 
     try {
-      const response = await apiClient.auth.register({
-        email,
-        password,
-        fullName: email.split("@")[0], // Extract name from email for now
-        phone: "", // Optional field
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          password,
+          fullName: email.split("@")[0], // Extract name from email for now
+          phone: "", // Optional field
+        }),
       })
+      const response = await res.json()
 
       if (!response.success) {
         const errorMessage = response.error?.message || "Registration failed. Please try again."
@@ -51,6 +55,11 @@ export default function RegisterPage() {
       }
 
       sessionStorage.setItem("pendingEmail", email)
+      // Held back until the code is verified on the next page
+      sessionStorage.setItem(
+        "pendingSession",
+        JSON.stringify({ token: response.data.token, user: response.data.user }),
+      )
       router.push("/onboarding/mfa")
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "Registration failed. Please try again."

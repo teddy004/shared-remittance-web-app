@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { POST as login } from "./auth/login/route";
+import { POST as register } from "./auth/register/route";
 import { GET as getRecipients } from "./recipients/route";
 import { POST as cancelRequest } from "./requests/[id]/cancel/route";
 import { GET as getRequests, POST as createRequest } from "./requests/route";
@@ -59,3 +60,11 @@ it("lists and cancels with the logged-in user's token", async () => {
   const requests = await (await getRequests(request(token))).json();
   expect(requests.data.find((r: any) => r.id === id).status).toBe("cancelled");
 }, 15_000);
+
+it("accepts the token issued at sign-up", async () => {
+  const body = { email: "new@example.com", password: "x", fullName: "New", phone: "" };
+  const session = await (await register(request(undefined, body))).json();
+
+  const transactions = await getTransactions(request(session.data.token));
+  expect(transactions.status).toBe(200);
+});

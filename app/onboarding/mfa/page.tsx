@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { OTPInput } from "@/components/otp-input"
 import { apiClient } from "@/lib/api-client"
+import { useAuth } from "@/lib/auth-context"
 import { Loader2, Copy, CheckCircle } from "@/lib/icons"
 
 export default function MFAPage() {
@@ -17,10 +18,11 @@ export default function MFAPage() {
   const [displayOTP, setDisplayOTP] = useState("")
   const [copied, setCopied] = useState(false)
   const router = useRouter()
+  const { setSession } = useAuth()
 
   useEffect(() => {
     const email = sessionStorage.getItem("pendingEmail")
-    if (!email) {
+    if (!email || !sessionStorage.getItem("pendingSession")) {
       router.push("/onboarding/register")
       return
     }
@@ -63,14 +65,15 @@ export default function MFAPage() {
         throw new Error(response.error?.message || "Invalid OTP code")
       }
 
-      if (response.data?.token) {
-        localStorage.setItem("auth_token", response.data.token)
-        if (response.data.user) {
-          localStorage.setItem("user", JSON.stringify(response.data.user))
-        }
+      const pendingSession = sessionStorage.getItem("pendingSession")
+      if (!pendingSession) {
+        throw new Error("Your sign-up session has expired. Please register again.")
       }
+      const { token, user } = JSON.parse(pendingSession)
+      setSession(token, user)
 
       sessionStorage.removeItem("pendingEmail")
+      sessionStorage.removeItem("pendingSession")
       router.push("/onboarding/profile")
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "Invalid OTP. Please try again."
