@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +33,84 @@ import {
   type Currency,
 } from "@/lib/exchange-rates";
 
+// Simulated bank rates, in ETB per unit of the currency baseRate is for
+const getBankRates = (baseRate: number) => {
+  return [
+    {
+      id: "cbe",
+      name: "Commercial Bank of Ethiopia",
+      buyRate: baseRate - 0.5,
+      sellRate: baseRate + 0.5,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "dashen",
+      name: "Dashen Bank",
+      buyRate: baseRate - 0.3,
+      sellRate: baseRate + 0.7,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "awash",
+      name: "Awash Bank",
+      buyRate: baseRate - 0.4,
+      sellRate: baseRate + 0.6,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "boa",
+      name: "Bank of Abyssinia",
+      buyRate: baseRate - 0.6,
+      sellRate: baseRate + 0.4,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "wegagen",
+      name: "Wegagen Bank",
+      buyRate: baseRate - 0.45,
+      sellRate: baseRate + 0.55,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "nib",
+      name: "Nib International Bank",
+      buyRate: baseRate - 0.35,
+      sellRate: baseRate + 0.65,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "coop",
+      name: "Cooperative Bank of Oromia",
+      buyRate: baseRate - 0.55,
+      sellRate: baseRate + 0.45,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "united",
+      name: "United Bank",
+      buyRate: baseRate - 0.4,
+      sellRate: baseRate + 0.6,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+  ];
+};
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const [walletBalance, setWalletBalance] = useState({ usd: 0, etb: 0 });
@@ -45,9 +123,12 @@ export default function DashboardPage() {
   const [converterFromCurrency, setConverterFromCurrency] =
     useState<Currency>("USD");
   const [convertedAmount, setConvertedAmount] = useState<number | null>(null);
-  const [rates, setRates] = useState<any[]>([]);
   const [allRates, setAllRates] = useState<Record<Currency, number> | null>(
     null
+  );
+  const rates = useMemo(
+    () => (allRates ? getBankRates(allRates[converterFromCurrency]) : []),
+    [allRates, converterFromCurrency]
   );
 
   useEffect(() => {
@@ -89,88 +170,7 @@ export default function DashboardPage() {
 
   // Only the calculator needs rates, so the rest of the page never waits for them.
   const loadRates = async () => {
-    const latestRates = await fetchAllExchangeRates();
-    setAllRates(latestRates);
-    updateBankRates(latestRates.USD);
-  };
-
-  const updateBankRates = (baseRate: number) => {
-    const bankRates = [
-      {
-        id: "cbe",
-        name: "Commercial Bank of Ethiopia",
-        buyRate: baseRate - 0.5,
-        sellRate: baseRate + 0.5,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "dashen",
-        name: "Dashen Bank",
-        buyRate: baseRate - 0.3,
-        sellRate: baseRate + 0.7,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "awash",
-        name: "Awash Bank",
-        buyRate: baseRate - 0.4,
-        sellRate: baseRate + 0.6,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "boa",
-        name: "Bank of Abyssinia",
-        buyRate: baseRate - 0.6,
-        sellRate: baseRate + 0.4,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "wegagen",
-        name: "Wegagen Bank",
-        buyRate: baseRate - 0.45,
-        sellRate: baseRate + 0.55,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "nib",
-        name: "Nib International Bank",
-        buyRate: baseRate - 0.35,
-        sellRate: baseRate + 0.65,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "coop",
-        name: "Cooperative Bank of Oromia",
-        buyRate: baseRate - 0.55,
-        sellRate: baseRate + 0.45,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "united",
-        name: "United Bank",
-        buyRate: baseRate - 0.4,
-        sellRate: baseRate + 0.6,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-    ];
-
-    setRates(bankRates);
+    setAllRates(await fetchAllExchangeRates());
   };
 
   const handleRefresh = () => {
