@@ -37,7 +37,6 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [walletBalance, setWalletBalance] = useState({ usd: 0, etb: 0 });
   const [transactions, setTransactions] = useState([]);
-  const [exchangeRate, setExchangeRate] = useState(0);
   const [loading, setLoading] = useState(true);
 
   // Currency converter state
@@ -53,54 +52,49 @@ export default function DashboardPage() {
 
   useEffect(() => {
     loadDashboardData();
+    loadRates();
   }, []);
 
-  const loadDashboardData = async () => {
+  const loadBalance = async () => {
     try {
       // Demo - no auth required
-      const balanceRes = await fetch("/api/wallet/balance");
-      const balanceData = await balanceRes.json();
-      if (balanceData.success) {
-        setWalletBalance(balanceData.data);
+      const res = await fetch("/api/wallet/balance");
+      const data = await res.json();
+      if (data.success) {
+        setWalletBalance(data.data);
       }
-
-      const txRes = await fetch("/api/transactions?limit=5", {
-        headers: authHeaders(),
-      });
-      const txData = await txRes.json();
-      if (txData.success) {
-        setTransactions(txData.data);
-      }
-
-      const rateRes = await fetch("/api/fx/rate?from=USD&to=ETB");
-      const rateData = await rateRes.json();
-      if (rateData.success) {
-        setExchangeRate(rateData.data.rate);
-      }
-
-      // Load exchange rates for converter
-      const allRatesData = await fetchAllExchangeRates();
-      setAllRates(allRatesData);
-
-      // Load bank rates for converter
-      await loadBankRates("USD");
     } catch (error) {
-      console.error("[v0] Error loading dashboard data:", error);
-    } finally {
-      setLoading(false);
+      console.error("[v0] Error loading balance:", error);
     }
   };
 
-  const loadBankRates = async (currency: Currency) => {
-    let baseRate: number;
-    if (!allRates) {
-      const rates = await fetchAllExchangeRates();
-      setAllRates(rates);
-      baseRate = rates[currency];
-    } else {
-      baseRate = allRates[currency];
+  const loadTransactions = async () => {
+    try {
+      const res = await fetch("/api/transactions?limit=5", {
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTransactions(data.data);
+      }
+    } catch (error) {
+      console.error("[v0] Error loading transactions:", error);
     }
+  };
 
+  const loadDashboardData = async () => {
+    await Promise.all([loadBalance(), loadTransactions()]);
+    setLoading(false);
+  };
+
+  // Only the calculator needs rates, so the rest of the page never waits for them.
+  const loadRates = async () => {
+    const latestRates = await fetchAllExchangeRates();
+    setAllRates(latestRates);
+    updateBankRates(latestRates.USD);
+  };
+
+  const updateBankRates = (baseRate: number) => {
     const bankRates = [
       {
         id: "cbe",
@@ -182,6 +176,7 @@ export default function DashboardPage() {
   const handleRefresh = () => {
     setLoading(true);
     loadDashboardData();
+    loadRates();
   };
 
   // Currency converter logic
@@ -338,9 +333,12 @@ export default function DashboardPage() {
                   <select
                     value={selectedBank}
                     onChange={(e) => setSelectedBank(e.target.value)}
+                    disabled={rates.length === 0}
                     className="w-full rounded-md border border-gray-300 px-2 py-1 text-sm focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500"
                   >
-                    <option value="">Select Bank</option>
+                    <option value="">
+                      {rates.length === 0 ? "Loading rates..." : "Select Bank"}
+                    </option>
                     {rates.map((bank) => (
                       <option key={bank.id} value={bank.id}>
                         {bank.name}
