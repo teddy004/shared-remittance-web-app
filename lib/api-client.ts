@@ -31,6 +31,7 @@ import {
   fetchRealExchangeRate,
   getBankExchangeRates,
 } from "./exchange-rates";
+import { getServiceFee } from "./fees";
 import { generateReferenceNumber, secureRandomDigits } from "./secure-random";
 
 // Simulated delay for realistic API behavior
@@ -598,8 +599,8 @@ export const apiClient = {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
       }
 
-      // Calculate fee (1% for amounts > $100, $2.99 flat for smaller amounts)
-      const fee = data.amount > 100 ? data.amount * 0.01 : 2.99;
+      // Calculate fee
+      const fee = getServiceFee(data.amount, data.currency);
       const totalCost = data.amount + fee;
 
       // Check balance based on currency
@@ -720,7 +721,7 @@ export const apiClient = {
 
       const rate = rateResponse.data.rate;
       const convertedAmount = amount * rate;
-      const fee = amount > 100 ? amount * 0.01 : 2.99;
+      const fee = getServiceFee(amount, from);
 
       return createResponse({
         amount,
@@ -1042,7 +1043,7 @@ export const apiClient = {
       }
 
       // Check balance
-      const fee = request.amount > 100 ? request.amount * 0.01 : 2.99;
+      const fee = getServiceFee(request.amount, "USD");
       const totalCost = request.amount + fee;
 
       if (storage.walletBalances.usd < totalCost) {
@@ -1170,7 +1171,8 @@ export const apiClient = {
     async calculateFees(
       token: string | undefined,
       amount: number,
-      currency: string
+      currency: string,
+      bank?: string
     ): Promise<
       ApiResponse<{
         amount: number;
@@ -1192,8 +1194,8 @@ export const apiClient = {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
       }
 
-      // Calculate fee (1% for amounts > $100, $2.99 flat for smaller amounts)
-      const fee = amount > 100 ? amount * 0.01 : 2.99;
+      // Calculate fee
+      const fee = getServiceFee(amount, currency, bank);
       const total = amount + fee;
 
       // Get exchange rate
@@ -1250,9 +1252,7 @@ export const apiClient = {
       }
 
       // Calculate fee
-      const fee = roundToCents(
-        data.amount > 100 ? data.amount * 0.01 : 2.99
-      );
+      const fee = getServiceFee(data.amount, currency, data.bank);
       const totalCost = data.amount + fee;
 
       // Check balance
@@ -1821,7 +1821,7 @@ export const apiClient = {
       }
 
       // Calculate fee
-      const fee = data.amount > 100 ? data.amount * 0.01 : 2.99;
+      const fee = getServiceFee(data.amount, "USD", data.providerId);
       const totalCost = data.amount + fee;
 
       // Check balance

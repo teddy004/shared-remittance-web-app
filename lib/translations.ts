@@ -170,7 +170,7 @@ export const translations = {
     faqGettingStartedA3: "You'll need a valid government-issued ID (passport, driver's license, or national ID card) and proof of address (utility bill or bank statement from the last 3 months). For business accounts, additional documentation may be required.",
     // Transfers & Fees FAQs
     faqTransfersQ1: "How much does it cost to send money with GoozX?",
-    faqTransfersA1: "Our fees start at 1% for transfers above $100. Calculated fees are shown transparently before confirming your transfer. We don't charge hidden fees for currency conversion or processing. The exact fee depends on the amount, destination, and payment method.",
+    faqTransfersA1: "There is currently no service fee for sending money. If a fee ever applies to your transfer, you will see it before you confirm. We don't charge hidden fees for currency conversion or processing.",
     faqTransfersQ2: "How long does a transfer take?",
     faqTransfersA2: "Most transfers complete within 10-30 minutes. Express transfers to mobile wallets are fastest, while bank transfers may take 1-2 business days depending on the recipient bank. You'll receive real-time updates on your transfer status.",
     faqTransfersQ3: "Which countries can I send money to?",
@@ -372,7 +372,7 @@ export const translations = {
     faqGettingStartedA3: "የሚያገለግል በመንግስት የተሰጠ መታወቂያ (ፓስፖርት፣ መንጃ ፈቃድ፣ ወይም ብሔራዊ መታወቂያ) እና የአድራሻ ማረጋገጫ (የፍጆታ ክፍያ ደረሰኝ) ያስፈልግዎታል።",
     // Transfers & Fees FAQs
     faqTransfersQ1: "በGoozX ገንዘብ ለመላክ ምን ያህል ያስከፍላል?",
-    faqTransfersA1: "ከ$100 በላይ ለሆኑ ዝውውሮች ክፍያችን ከ1% ይጀምራል። ዝውውርዎን ከማረጋገጥዎ በፊት የተሰሉ ክፍያዎች በግልጽ ይታያሉ።",
+    faqTransfersA1: "በአሁኑ ጊዜ ገንዘብ ለመላክ የአገልግሎት ክፍያ የለም። ዝውውርዎን ከማረጋገጥዎ በፊት የተሰሉ ክፍያዎች በግልጽ ይታያሉ።",
     faqTransfersQ2: "ዝውውር ምን ያህል ጊዜ ይወስዳል?",
     faqTransfersA2: "አብዛኛዎቹ ዝውውሮች በ10-30 ደቂቃዎች ውስጥ ይጠናቀቃሉ። ወደ ሞባይል ቦርሳዎች የሚደረጉ ፈጣን ዝውውሮች በጣም ፈጣኑ ናቸው።",
     faqTransfersQ3: "ወደ የትኞቹ ሀገሮች ገንዘብ መላክ እችላለሁ?",

@@ -4,11 +4,12 @@ import { apiClient } from "@/lib/api-client";
 export async function POST(request: NextRequest) {
   try {
     // Demo mode - no auth required
-    const { amount, currency } = await request.json();
+    const { amount, currency, bank } = await request.json();
     const response = await apiClient.sendMoney.calculateFees(
       undefined,
       amount,
-      currency
+      currency,
+      bank
     );
 
     return NextResponse.json(response, {

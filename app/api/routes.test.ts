@@ -82,14 +82,15 @@ it("converts ETB 1 to 1 and checks the ETB balance", async () => {
       )
     ).status;
   expect(await send(1000, "ETB")).toBe(200);
-  expect(await send(200_000, "ETB")).toBe(400); // no room for the fee
+  expect(await send(200_000, "ETB")).toBe(200); // no fee by default
+  expect(await send(200_001, "ETB")).toBe(400);
   expect(await send(1000, "USD")).toBe(400);
   expect(await send(20, "USD")).toBe(200);
 
   const fees = await (
     await calculateFees(request(undefined, { amount: 1000, currency: "ETB" }))
   ).json();
-  expect(fees.data).toMatchObject({ exchangeRate: 1, convertedAmount: 1000 });
+  expect(fees.data).toMatchObject({ exchangeRate: 1, convertedAmount: 1000, fee: 0 });
 });
 
 describe("confirming a transfer", () => {
@@ -122,7 +123,7 @@ describe("confirming a transfer", () => {
       id: usd,
       amount: 20,
       currency: "USD",
-      fee: 2.99,
+      fee: 0,
       exchangeRate: 149.8,
       recipientName: "Tigist Alemu",
     });
@@ -132,8 +133,8 @@ describe("confirming a transfer", () => {
     await confirm(etb);
 
     const after = await balance();
-    expect(after.usd).toBeCloseTo(before.usd - 22.99, 5);
-    expect(after.etb).toBeCloseTo(before.etb - 1010, 5);
+    expect(after.usd).toBeCloseTo(before.usd - 20, 5);
+    expect(after.etb).toBeCloseTo(before.etb - 1000, 5);
 
     const session = await (
       await login(request(undefined, { email: "a@example.com", password: "x" }))

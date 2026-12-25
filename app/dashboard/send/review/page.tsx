@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Clock, Shield, Edit, Lock } from "@/lib/icons";
+import { getServiceFee } from "@/lib/fees";
 
 export default function SendReviewPage() {
   const router = useRouter();
@@ -54,7 +55,7 @@ export default function SendReviewPage() {
 
   const numericAmount = Number.parseFloat(amount);
   const exchangeRate = Number.parseFloat(rate);
-  const transferFee = numericAmount > 100 ? numericAmount * 0.01 : 2.99;
+  const transferFee = getServiceFee(numericAmount, currency, bank);
   const totalAmount = numericAmount + transferFee;
   const recipientReceives = numericAmount * exchangeRate;
 
@@ -88,7 +89,6 @@ export default function SendReviewPage() {
           currency,
           bank,
           exchangeRate,
-          fee: transferFee,
           message: message || undefined,
         }),
       });
