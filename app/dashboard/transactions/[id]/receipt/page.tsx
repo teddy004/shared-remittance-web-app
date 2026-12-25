@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle, Download, Share2, ArrowLeft, Printer } from "@/lib/icons";
 import { useAuth } from "@/lib/auth-context";
 import { authHeaders } from "@/lib/auth-headers";
+import { addEthiopicFont, drawText, hasEthiopicText } from "@/lib/pdf-fonts";
 import jsPDF from "jspdf";
 
 interface ReceiptTransaction {
@@ -123,7 +124,7 @@ export default function TransactionReceiptPage() {
   ]);
   const total = formatMoney(amount + (fee ?? 0), currency);
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     try {
       console.log("[v0] PDF download button clicked!");
 
@@ -143,6 +144,14 @@ export default function TransactionReceiptPage() {
         unit: "mm",
         format: "a4",
       });
+
+      const userText = [...senderRows, ...recipientRows]
+        .map(([, value]) => value)
+        .concat(transaction.message)
+        .join(" ");
+      if (hasEthiopicText(userText)) {
+        await addEthiopicFont(pdf);
+      }
 
       let yPosition = 30;
 
@@ -205,7 +214,7 @@ export default function TransactionReceiptPage() {
       );
 
       senderInfo.forEach((info) => {
-        pdf.text(info, 25, yPosition);
+        drawText(pdf, info, 25, yPosition);
         yPosition += 8;
       });
 
@@ -225,7 +234,7 @@ export default function TransactionReceiptPage() {
       );
 
       recipientInfo.forEach((info) => {
-        pdf.text(info, 25, yPosition);
+        drawText(pdf, info, 25, yPosition);
         yPosition += 8;
       });
 
@@ -251,13 +260,13 @@ export default function TransactionReceiptPage() {
         pdf.text("Message:", 20, yPosition);
 
         yPosition += 10;
-        pdf.setFont("helvetica", "normal");
         pdf.setFontSize(10);
-        pdf.text(`"${transaction.message}"`, 25, yPosition);
+        drawText(pdf, `"${transaction.message}"`, 25, yPosition);
       }
 
       // Footer
       const pageHeight = pdf.internal.pageSize.getHeight();
+      pdf.setFont("helvetica", "normal");
       pdf.setFontSize(8);
       pdf.setTextColor(128, 128, 128);
       pdf.text(
