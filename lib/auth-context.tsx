@@ -17,6 +17,7 @@ interface AuthContextType {
   logout: () => void;
   isAuthenticated: boolean;
   setUser: (user: User | null) => void;
+  setSession: (token: string, user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -41,6 +42,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(false);
   }, []);
 
+  // Persist a session issued by the server so it survives a reload.
+  const setSession = (token: string, userData: User) => {
+    localStorage.setItem("auth_token", token);
+    localStorage.setItem("user_data", JSON.stringify(userData));
+    setUser(userData);
+  };
+
   const login = async (email: string, password: string) => {
     setIsLoading(true);
     try {
@@ -49,11 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (response.success && response.data) {
         const { token, user: userData } = response.data;
 
-        // Store token and user data
-        localStorage.setItem("auth_token", token);
-        localStorage.setItem("user_data", JSON.stringify(userData));
-
-        setUser(userData);
+        setSession(token, userData);
       } else {
         const errorMessage = response.error?.message || "Login failed";
         throw new Error(errorMessage);
@@ -86,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         isAuthenticated: !!user,
         setUser,
+        setSession,
       }}
     >
       {children}

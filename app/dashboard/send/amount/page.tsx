@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { getServiceFee } from "@/lib/fees";
 import {
   Card,
   CardContent,
@@ -50,19 +51,12 @@ export default function SendAmountPage() {
   const [recipient, setRecipient] = useState<any>(null);
   const [walletBalances, setWalletBalances] = useState<any>({});
   const [exchangeRates, setExchangeRates] = useState<any>({});
-  const [fees, setFees] = useState({ transferFee: 0, totalFee: 0 });
   const [bankExchangeRates, setBankExchangeRates] = useState<any>({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     loadData();
   }, [recipientId]);
-
-  useEffect(() => {
-    if (amount && Number.parseFloat(amount) > 0) {
-      calculateFees();
-    }
-  }, [amount, currency]);
 
   const loadData = async () => {
     try {
@@ -92,42 +86,6 @@ export default function SendAmountPage() {
       console.error("[v0] Error loading data:", error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const calculateFees = async () => {
-    try {
-      // Demo - no auth required
-      const res = await fetch("/api/send/calculate-fees", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          amount: Number.parseFloat(amount),
-          currency,
-          recipientId,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setFees(data.data);
-      } else {
-        // Fallback calculation if API fails
-        const fallbackFee =
-          Number.parseFloat(amount) > 100
-            ? Number.parseFloat(amount) * 0.01
-            : 2.99;
-        setFees({ transferFee: fallbackFee, totalFee: fallbackFee });
-      }
-    } catch (error) {
-      console.error("[v0] Error calculating fees:", error);
-      // Fallback calculation if API fails
-      const fallbackFee =
-        Number.parseFloat(amount) > 100
-          ? Number.parseFloat(amount) * 0.01
-          : 2.99;
-      setFees({ transferFee: fallbackFee, totalFee: fallbackFee });
     }
   };
 
@@ -166,8 +124,7 @@ export default function SendAmountPage() {
 
   const numericAmount = Number.parseFloat(amount) || 0;
   const currentBalance = walletBalances[currency.toLowerCase()] || 0;
-  const transferFee =
-    fees.transferFee || (numericAmount > 100 ? numericAmount * 0.01 : 2.99);
+  const transferFee = getServiceFee(numericAmount, currency, selectedBank);
   const totalAmount = numericAmount + transferFee;
 
   const bankRate =
@@ -177,6 +134,8 @@ export default function SendAmountPage() {
       ? 56.8 // Default if no bank rate available
       : currency === "USD"
       ? 56.8
+      : currency === "ETB"
+      ? 1 // Already in ETB, nothing to convert
       : 0; // Placeholder rates for other currencies
 
   const recipientReceives = numericAmount * bankRate;
@@ -184,7 +143,7 @@ export default function SendAmountPage() {
   const handleContinue = () => {
     if (numericAmount > 0 && selectedBank && currentBalance >= totalAmount) {
       router.push(
-        `/dashboard/send/review?recipient=${recipientId}&amount=${amount}&currency=${currency}&bank=${selectedBank}&rate=${bankRate}`
+        `/dashboard/send/message?recipient=${recipientId}&amount=${amount}&currency=${currency}&bank=${selectedBank}&rate=${bankRate}`
       );
     }
   };

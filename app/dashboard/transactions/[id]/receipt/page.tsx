@@ -1,83 +1,135 @@
 "use client";
 
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CheckCircle, Download, Share2, ArrowLeft, Printer } from "@/lib/icons";
+import { useAuth } from "@/lib/auth-context";
+import { authHeaders } from "@/lib/auth-headers";
+import {
+  addEthiopicFont,
+  drawText,
+  hasEthiopicText,
+  removeEmoji,
+} from "@/lib/pdf-fonts";
 import jsPDF from "jspdf";
-import html2canvas from "html2canvas";
+
+interface ReceiptTransaction {
+  id: string;
+  type: string;
+  referenceNumber: string;
+  recipientName: string;
+  recipientPhone?: string;
+  recipientAccount?: string;
+  bankName?: string;
+  amount: number;
+  currency: string;
+  fee?: number;
+  exchangeRate?: number;
+  message?: string;
+  status: string;
+  date: string;
+}
+
+type Row = [label: string, value: string | undefined];
 
 export default function TransactionReceiptPage() {
   const params = useParams();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const transactionId = params.id as string;
+  const { user } = useAuth();
+  const [transaction, setTransaction] = useState<ReceiptTransaction | null>(
+    null
+  );
+  const [error, setError] = useState("");
 
-  // Get transaction data from URL parameters or use mock data
-  const getTransactionData = () => {
-    const referenceNumber = searchParams.get("ref") || "ZMN-2025-001234";
-    const amount = searchParams.get("amount") || "100.00";
-    const currency = searchParams.get("currency") || "USD";
-    const recipientName = searchParams.get("recipient") || "Tigist Alemu";
-    const recipientPhone = searchParams.get("phone") || "+251-911-234567";
-    const bank = searchParams.get("bank") || "Commercial Bank of Ethiopia";
-    const rate = searchParams.get("rate") || "56.8";
-    const message = searchParams.get("message") || "For school fees";
-
-    const numericAmount = Number.parseFloat(amount);
-    const exchangeRate = Number.parseFloat(rate);
-    const transferFee = numericAmount > 100 ? numericAmount * 0.01 : 2.99;
-    const receivedAmount = numericAmount * exchangeRate;
-
-    return {
-      id: transactionId,
-      referenceNumber,
-      status: "completed",
-      date: new Date().toLocaleString("en-US", {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      sender: {
-        name: "Demo User",
-        email: "demo@goozx.com",
-        country: "United States",
-      },
-      recipient: {
-        name: recipientName,
-        phone: recipientPhone,
-        accountNumber: "1000123456789",
-        accountType: "Bank Account",
-        bank: bank,
-        country: "Ethiopia",
-      },
-      amount: {
-        sent: numericAmount,
-        currency: currency,
-        received: receivedAmount,
-        receivedCurrency: "ETB",
-        exchangeRate: exchangeRate,
-        fee: transferFee,
-        total: numericAmount + transferFee,
-      },
-      message: message,
-      estimatedDelivery: "Within 10 minutes",
-      actualDelivery: new Date().toLocaleString("en-US", {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+  // Always load the saved transaction, so a receipt can't be edited via its URL
+  useEffect(() => {
+    const loadTransaction = async () => {
+      try {
+        const res = await fetch(`/api/transactions/${params.id}`, {
+          headers: authHeaders(),
+        });
+        const data = await res.json();
+        // Only completed transfers the user sent have a receipt
+        if (
+          data.success &&
+          data.data.type === "sent" &&
+          data.data.status === "completed"
+        ) {
+          setTransaction(data.data);
+        } else if (data.error?.code?.startsWith("AUTH_")) {
+          setError("Please log in to view this receipt.");
+        } else {
+          setError("Receipt not found.");
+        }
+      } catch {
+        setError("Could not load this receipt. Please try again.");
+      }
     };
+    loadTransaction();
+  }, [params.id]);
+
+  if (!transaction) {
+    return (
+      <div className="container mx-auto p-4">
+        <Card className="p-12 text-center">
+          <p>{error || "Loading receipt..."}</p>
+          {error && (
+            <Button
+              onClick={() => router.push("/dashboard/transactions")}
+              className="mx-auto mt-4"
+            >
+              Back to Transactions
+            </Button>
+          )}
+        </Card>
+      </div>
+    );
+  }
+
+  const { amount, currency, fee, exchangeRate } = transaction;
+  const formatMoney = (value: number, code: string) => {
+    const formatted = value.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return code === "USD" ? `$${formatted} USD` : `${formatted} ${code}`;
   };
+  const received = exchangeRate
+    ? formatMoney(amount * exchangeRate, "ETB")
+    : undefined;
+  const completedAt = new Date(transaction.date).toLocaleString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
-  const transaction = getTransactionData();
+  // Details we don't have are left out rather than filled in
+  const known = (rows: Row[]) => rows.filter(([, value]) => value);
+  const senderRows = known([
+    ["Name", user?.name],
+    ["Email", user?.email],
+  ]);
+  const recipientRows = known([
+    ["Name", transaction.recipientName],
+    ["Phone", transaction.recipientPhone],
+    ["Bank", transaction.bankName],
+    ["Account", transaction.recipientAccount],
+  ]);
+  const breakdownRows = known([
+    ["Transfer Amount", formatMoney(amount, currency)],
+    [
+      "Exchange Rate",
+      exchangeRate && `1 ${currency} = ${exchangeRate.toFixed(2)} ETB`,
+    ] as Row,
+    ["Service Fee", fee === undefined ? undefined : formatMoney(fee, currency)],
+  ]);
+  const total = formatMoney(amount + (fee ?? 0), currency);
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     try {
       console.log("[v0] PDF download button clicked!");
 
@@ -97,6 +149,14 @@ export default function TransactionReceiptPage() {
         unit: "mm",
         format: "a4",
       });
+
+      const userText = [...senderRows, ...recipientRows]
+        .map(([, value]) => value)
+        .concat(transaction.message)
+        .join(" ");
+      if (hasEthiopicText(userText)) {
+        await addEthiopicFont(pdf);
+      }
 
       let yPosition = 30;
 
@@ -118,7 +178,7 @@ export default function TransactionReceiptPage() {
 
       pdf.setFont("helvetica", "normal");
       pdf.setFontSize(12);
-      pdf.text(transaction.referenceNumber, 60, yPosition);
+      pdf.text(transaction.referenceNumber, 75, yPosition);
 
       yPosition += 15;
 
@@ -132,15 +192,10 @@ export default function TransactionReceiptPage() {
       pdf.setFontSize(10);
 
       const details = [
-        `You Sent: $${transaction.amount.sent.toFixed(2)} ${
-          transaction.amount.currency
-        }`,
-        `Recipient Gets: ${transaction.amount.received.toLocaleString()} ${
-          transaction.amount.receivedCurrency
-        }`,
-        `Exchange Rate: 1 ${transaction.amount.currency} = ${transaction.amount.exchangeRate} ${transaction.amount.receivedCurrency}`,
-        `Service Fee: $${transaction.amount.fee.toFixed(2)}`,
-        `Total Paid: $${transaction.amount.total.toFixed(2)}`,
+        `You Sent: ${formatMoney(amount, currency)}`,
+        ...(received ? [`Recipient Gets: ${received}`] : []),
+        ...breakdownRows.slice(1).map(([label, value]) => `${label}: ${value}`),
+        `Total Paid: ${total}`,
       ];
 
       details.forEach((detail) => {
@@ -159,14 +214,12 @@ export default function TransactionReceiptPage() {
       pdf.setFont("helvetica", "normal");
       pdf.setFontSize(10);
 
-      const senderInfo = [
-        `Name: ${transaction.sender.name}`,
-        `Email: ${transaction.sender.email}`,
-        `Country: ${transaction.sender.country}`,
-      ];
+      const senderInfo = senderRows.map(
+        ([label, value]) => `${label}: ${value}`
+      );
 
       senderInfo.forEach((info) => {
-        pdf.text(info, 25, yPosition);
+        drawText(pdf, info, 25, yPosition);
         yPosition += 8;
       });
 
@@ -181,16 +234,12 @@ export default function TransactionReceiptPage() {
       pdf.setFont("helvetica", "normal");
       pdf.setFontSize(10);
 
-      const recipientInfo = [
-        `Name: ${transaction.recipient.name}`,
-        `Phone: ${transaction.recipient.phone}`,
-        `Bank: ${transaction.recipient.bank}`,
-        `Account: ${transaction.recipient.accountNumber}`,
-        `Country: ${transaction.recipient.country}`,
-      ];
+      const recipientInfo = recipientRows.map(
+        ([label, value]) => `${label}: ${value}`
+      );
 
       recipientInfo.forEach((info) => {
-        pdf.text(info, 25, yPosition);
+        drawText(pdf, info, 25, yPosition);
         yPosition += 8;
       });
 
@@ -205,26 +254,25 @@ export default function TransactionReceiptPage() {
       pdf.setFont("helvetica", "normal");
       pdf.setFontSize(10);
 
-      pdf.text(`Initiated: ${transaction.date}`, 25, yPosition);
-      yPosition += 8;
-      pdf.text(`Completed: ${transaction.actualDelivery}`, 25, yPosition);
+      pdf.text(`Completed: ${completedAt}`, 25, yPosition);
 
       yPosition += 15;
 
       // Message (if exists)
-      if (transaction.message) {
+      const message = removeEmoji(transaction.message ?? "");
+      if (message) {
         pdf.setFont("helvetica", "bold");
         pdf.setFontSize(12);
         pdf.text("Message:", 20, yPosition);
 
         yPosition += 10;
-        pdf.setFont("helvetica", "normal");
         pdf.setFontSize(10);
-        pdf.text(`"${transaction.message}"`, 25, yPosition);
+        drawText(pdf, `"${message}"`, 25, yPosition, 160);
       }
 
       // Footer
       const pageHeight = pdf.internal.pageSize.getHeight();
+      pdf.setFont("helvetica", "normal");
       pdf.setFontSize(8);
       pdf.setTextColor(128, 128, 128);
       pdf.text(
@@ -303,7 +351,7 @@ export default function TransactionReceiptPage() {
         <div className="container mx-auto px-4 py-4">
           <Button
             variant="ghost"
-            onClick={() => router.back()}
+            onClick={() => router.push("/dashboard/transactions")}
             className="mb-2"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -369,19 +417,19 @@ export default function TransactionReceiptPage() {
                 <div>
                   <p className="text-sm text-muted-foreground mb-1">You Sent</p>
                   <p className="text-2xl font-bold text-primary">
-                    ${transaction.amount.sent.toFixed(2)}{" "}
-                    {transaction.amount.currency}
+                    {formatMoney(amount, currency)}
                   </p>
                 </div>
-                <div>
-                  <p className="text-sm text-muted-foreground mb-1">
-                    Recipient Gets
-                  </p>
-                  <p className="text-2xl font-bold text-success">
-                    {transaction.amount.received.toLocaleString()}{" "}
-                    {transaction.amount.receivedCurrency}
-                  </p>
-                </div>
+                {received && (
+                  <div>
+                    <p className="text-sm text-muted-foreground mb-1">
+                      Recipient Gets
+                    </p>
+                    <p className="text-2xl font-bold text-success">
+                      {received}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -389,22 +437,12 @@ export default function TransactionReceiptPage() {
             <div>
               <h3 className="font-semibold text-lg mb-3">Sender Information</h3>
               <div className="space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Name</span>
-                  <span className="font-medium">{transaction.sender.name}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Email</span>
-                  <span className="font-medium">
-                    {transaction.sender.email}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Country</span>
-                  <span className="font-medium">
-                    {transaction.sender.country}
-                  </span>
-                </div>
+                {senderRows.map(([label, value]) => (
+                  <div key={label} className="flex justify-between">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="font-medium">{value}</span>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -414,36 +452,12 @@ export default function TransactionReceiptPage() {
                 Recipient Information
               </h3>
               <div className="space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Name</span>
-                  <span className="font-medium">
-                    {transaction.recipient.name}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Phone</span>
-                  <span className="font-medium">
-                    {transaction.recipient.phone}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Bank</span>
-                  <span className="font-medium">
-                    {transaction.recipient.bank}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Account</span>
-                  <span className="font-medium font-mono">
-                    {transaction.recipient.accountNumber}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Country</span>
-                  <span className="font-medium">
-                    {transaction.recipient.country}
-                  </span>
-                </div>
+                {recipientRows.map(([label, value]) => (
+                  <div key={label} className="flex justify-between">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="font-medium">{value}</span>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -453,30 +467,16 @@ export default function TransactionReceiptPage() {
                 Transaction Breakdown
               </h3>
               <div className="space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Transfer Amount</span>
-                  <span className="font-medium">
-                    ${transaction.amount.sent.toFixed(2)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Exchange Rate</span>
-                  <span className="font-medium">
-                    1 {transaction.amount.currency} ={" "}
-                    {transaction.amount.exchangeRate}{" "}
-                    {transaction.amount.receivedCurrency}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Service Fee</span>
-                  <span className="font-medium">
-                    ${transaction.amount.fee.toFixed(2)}
-                  </span>
-                </div>
+                {breakdownRows.map(([label, value]) => (
+                  <div key={label} className="flex justify-between">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="font-medium">{value}</span>
+                  </div>
+                ))}
                 <div className="flex justify-between pt-2 border-t font-semibold">
                   <span>Total Paid</span>
                   <span className="text-primary">
-                    ${transaction.amount.total.toFixed(2)}
+                    {total}
                   </span>
                 </div>
               </div>
@@ -485,17 +485,9 @@ export default function TransactionReceiptPage() {
             {/* Timing Information */}
             <div>
               <h3 className="font-semibold text-lg mb-3">Timing</h3>
-              <div className="space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Initiated</span>
-                  <span className="font-medium">{transaction.date}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Completed</span>
-                  <span className="font-medium text-success">
-                    {transaction.actualDelivery}
-                  </span>
-                </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Completed</span>
+                <span className="font-medium text-success">{completedAt}</span>
               </div>
             </div>
 
@@ -503,7 +495,7 @@ export default function TransactionReceiptPage() {
             {transaction.message && (
               <div>
                 <h3 className="font-semibold text-lg mb-3">Message</h3>
-                <p className="text-muted-foreground italic">
+                <p className="break-words text-muted-foreground italic">
                   "{transaction.message}"
                 </p>
               </div>

@@ -17,7 +17,7 @@ export const getBankExchangeRates = async (): Promise<
 
   // Simulate slight variances like in real banking
   const bankRates: Record<string, BankRate> = {
-    cbd: {
+    cbe: {
       name: "Commercial Bank of Ethiopia (CBE)",
       usdToEtb: baseUsdToEtb - 0.2,
       lastUpdate: new Date(),

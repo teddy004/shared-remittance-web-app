@@ -1,13 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { ArrowRight, Smile } from "lucide-react"
-import { mockRecipients } from "@/lib/mock-data"
+import { ArrowRight } from "lucide-react"
 
 const messageSuggestions = [
   "Happy Birthday!",
@@ -18,6 +17,11 @@ const messageSuggestions = [
   "Love you!",
 ]
 
+interface Recipient {
+  name: string
+  avatar?: string
+}
+
 export default function SendMessagePage() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -25,22 +29,36 @@ export default function SendMessagePage() {
   const amount = searchParams.get("amount")
   const currency = searchParams.get("currency")
 
-  const [message, setMessage] = useState("")
+  const [message, setMessage] = useState(searchParams.get("message") ?? "")
+  const [recipient, setRecipient] = useState<Recipient | null>(null)
 
-  const recipient = mockRecipients.find((r) => r.id === recipientId)
+  useEffect(() => {
+    const loadRecipient = async () => {
+      try {
+        const res = await fetch(`/api/recipients/${recipientId}`)
+        const data = await res.json()
+        if (data.success) {
+          setRecipient(data.data)
+        }
+      } catch (error) {
+        console.error("[v0] Error loading recipient:", error)
+      }
+    }
+    loadRecipient()
+  }, [recipientId])
 
   if (!recipient) {
     return null
   }
 
-  const handleContinue = () => {
-    router.push(
-      `/dashboard/send/review?recipient=${recipientId}&amount=${amount}&currency=${currency}&message=${encodeURIComponent(message)}`,
-    )
-  }
-
-  const handleSkip = () => {
-    router.push(`/dashboard/send/review?recipient=${recipientId}&amount=${amount}&currency=${currency}`)
+  const goToReview = (text: string) => {
+    // Keep everything chosen so far, including the bank and rate
+    const params = new URLSearchParams(searchParams)
+    params.delete("message")
+    if (text.trim()) {
+      params.set("message", text.trim())
+    }
+    router.push(`/dashboard/send/review?${params}`)
   }
 
   return (
@@ -65,7 +83,7 @@ export default function SendMessagePage() {
           <div className="flex-1">
             <p className="font-semibold">{recipient.name}</p>
             <p className="text-sm text-muted-foreground">
-              Sending ${amount} {currency}
+              Sending {currency === "USD" ? `$${amount}` : amount} {currency}
             </p>
           </div>
         </CardContent>
@@ -75,7 +93,7 @@ export default function SendMessagePage() {
       <Card>
         <CardHeader>
           <CardTitle>Personal Message</CardTitle>
-          <CardDescription>Add a note to let them know you're thinking of them</CardDescription>
+          <CardDescription>This will appear on the transfer receipt</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="relative">
@@ -88,9 +106,6 @@ export default function SendMessagePage() {
             />
             <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
               <span>{message.length}/200 characters</span>
-              <Button variant="ghost" size="icon" className="h-6 w-6">
-                <Smile className="h-4 w-4" />
-              </Button>
             </div>
           </div>
 
@@ -113,10 +128,10 @@ export default function SendMessagePage() {
           </div>
 
           <div className="flex gap-3">
-            <Button onClick={handleSkip} variant="outline" className="h-12 flex-1 bg-transparent">
+            <Button onClick={() => goToReview("")} variant="outline" className="h-12 flex-1 bg-transparent">
               Skip
             </Button>
-            <Button onClick={handleContinue} className="h-12 flex-1 gap-2">
+            <Button onClick={() => goToReview(message)} className="h-12 flex-1 gap-2">
               Continue <ArrowRight className="h-4 w-4" />
             </Button>
           </div>

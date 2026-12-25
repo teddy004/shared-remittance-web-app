@@ -1,0 +1,9 @@
+overrides:
+  postcss: ^8.5.35
+
+# These work without their install scripts, so don't let them run any
+allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
+  core-js: false
+  unrs-resolver: false

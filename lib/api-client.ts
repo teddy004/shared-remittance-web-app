@@ -26,29 +26,83 @@ import type {
   KYCSubmissionRequest,
   KYCStatusResponse,
 } from "./api-types";
-import { currentExchangeRate, fetchRealExchangeRate } from "./exchange-rates";
+import {
+  currentExchangeRate,
+  fetchRealExchangeRate,
+  getBankExchangeRates,
+} from "./exchange-rates";
+import { getServiceFee } from "./fees";
+import {
+  generateReferenceNumber,
+  secureRandomDigits,
+  secureRandomHex,
+} from "./secure-random";
 
 // Simulated delay for realistic API behavior
 const delay = (ms = 500) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Generate unique IDs
-const generateId = () =>
-  `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+const generateId = () => `${Date.now()}-${secureRandomHex(8)}`;
 
-// Generate reference numbers
-const generateReferenceNumber = () => {
-  const year = new Date().getFullYear();
-  const random = Math.floor(Math.random() * 999999)
-    .toString()
-    .padStart(6, "0");
-  return `ZMN-${year}-${random}`;
-};
+// Long enough that a session token can't be guessed
+const generateSessionToken = () => `mock_token_${secureRandomHex(32)}`;
+
+// Rejects anything that isn't a real number above zero, such as "5" or NaN
+const isPositiveAmount = (amount: unknown) =>
+  typeof amount === "number" && Number.isFinite(amount) && amount > 0;
+
+// What users may change about themselves. KYC status, id, email and phone are
+// left out because they are set or verified by us.
+const EDITABLE_PROFILE_FIELDS = [
+  "name",
+  "country",
+  "dateOfBirth",
+  "nationality",
+  "address",
+  "occupation",
+  "avatar",
+];
+
+// ETB is already the payout currency, so it converts 1 to 1
+const getRateToEtb = (currency: string) =>
+  currency === "ETB" ? 1 : currentExchangeRate.usdToEtb;
+
+// A transfer that was started and is waiting to be confirmed
+interface PendingTransfer {
+  recipientId: string;
+  recipientName: string;
+  recipientPhone: string;
+  recipientAccount: string;
+  bankName?: string;
+  amount: number;
+  currency: "USD" | "ETB";
+  fee: number;
+  exchangeRate: number;
+  message?: string;
+  expiresAt: number;
+  result?: TransactionResponse; // Set once confirmed
+}
+
+// Matches the rate lock shown on the review page
+const TRANSFER_EXPIRY_MS = 10 * 60 * 1000;
+
+const MAX_MESSAGE_LENGTH = 200;
+
+// Tidies a message from the user: one line, limited length, or nothing
+const cleanMessage = (message: unknown) =>
+  typeof message === "string"
+    ? message.replace(/\s+/g, " ").trim().slice(0, MAX_MESSAGE_LENGTH) ||
+      undefined
+    : undefined;
+
+const roundToCents = (value: number) => Math.round(value * 100) / 100;
 
 // In-memory storage for mock data (simulates database)
 const getInitialStorage = () => ({
   users: [mockUser],
   recipients: [...mockRecipients],
   transactions: [...mockTransactions] as any[],
+  pendingTransfers: new Map<string, PendingTransfer>(),
   walletBalances: { ...mockWalletBalances },
   moneyRequests: [...mockRequests],
   sessions: new Map<string, { userId: string; expiresAt: number }>(),
@@ -64,14 +118,7 @@ const getInitialStorage = () => ({
   linkedBanks: [] as any[], // Added for bank integration
 });
 
-// Lazy initialization to avoid build-time issues
-let storage: ReturnType<typeof getInitialStorage>;
-const getStorage = () => {
-  if (!storage) {
-    storage = getInitialStorage();
-  }
-  return storage;
-};
+const storage = getInitialStorage();
 
 // Type definitions for API responses
 interface WalletBalanceResponse {
@@ -200,8 +247,7 @@ export const apiClient = {
       await delay(800);
 
       // Validate email uniqueness
-      const currentStorage = getStorage();
-      const existingUser = currentStorage.users.find(
+      const existingUser = storage.users.find(
         (u) => u.email === data.email
       );
       if (existingUser) {
@@ -221,12 +267,12 @@ export const apiClient = {
         avatar: "", // Assuming avatar is a new field
       };
 
-      currentStorage.users.push(newUser);
+      storage.users.push(newUser);
 
       // Generate session token
-      const token = `mock_token_${generateId()}`;
+      const token = generateSessionToken();
       const expiresIn = 3600 * 24 * 7; // 7 days
-      currentStorage.sessions.set(token, {
+      storage.sessions.set(token, {
         userId: newUser.id,
         expiresAt: Date.now() + expiresIn * 1000,
       });
@@ -249,8 +295,7 @@ export const apiClient = {
       await delay(600);
 
       // For demo purposes, find user by email or accept any valid email format
-      const currentStorage = getStorage();
-      let user = currentStorage.users.find((u) => u.email === data.email);
+      let user = storage.users.find((u) => u.email === data.email);
 
       // If user doesn't exist and email looks valid, create demo user
       if (!user && data.email && data.email.includes("@")) {
@@ -268,8 +313,7 @@ export const apiClient = {
           kycStatus: "approved" as const,
           avatar: "",
         };
-        currentStorage.users.push(user);
-        console.log(`[v0] Demo user created: ${user.email}`);
+        storage.users.push(user);
       }
 
       // Accept any password for demo purposes
@@ -278,9 +322,9 @@ export const apiClient = {
       }
 
       // Generate session token
-      const token = `mock_token_${generateId()}`;
+      const token = generateSessionToken();
       const expiresIn = 3600 * 24 * 7; // 7 days
-      currentStorage.sessions.set(token, {
+      storage.sessions.set(token, {
         userId: user.id,
         expiresAt: Date.now() + expiresIn * 1000,
       });
@@ -307,7 +351,7 @@ export const apiClient = {
       clearExpiredOTPs();
 
       // Generate 6-digit OTP
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
+      const code = secureRandomDigits(6);
 
       const otpMap = getOTPStorage();
       otpMap.set(email, {
@@ -315,8 +359,6 @@ export const apiClient = {
         expiresAt: Date.now() + 5 * 60 * 1000, // 5 minutes
       });
       setOTPStorage(otpMap);
-
-      console.log(`[v0] OTP for ${email}: ${code}`); // For testing
 
       return createResponse({ message: "OTP sent successfully", code });
     },
@@ -332,13 +374,6 @@ export const apiClient = {
 
       const otpMap = getOTPStorage();
       const stored = otpMap.get(data.email);
-
-      console.log("[v0] OTP verification attempt:", {
-        email: data.email,
-        providedCode: data.code,
-        storedCode: stored?.code,
-        hasStored: !!stored,
-      });
 
       if (!stored) {
         return createErrorResponse("AUTH_003", "OTP not found or expired");
@@ -361,7 +396,7 @@ export const apiClient = {
 
       const user = storage.users.find((u) => u.email === data.email); // Changed from Array.from(storage.users.values())
       if (user) {
-        const token = `mock_token_${generateId()}`;
+        const token = generateSessionToken();
         const expiresIn = 3600 * 24 * 7; // 7 days
         storage.sessions.set(token, {
           userId: user.id,
@@ -437,7 +472,7 @@ export const apiClient = {
       await delay(500);
 
       const session = storage.sessions.get(token);
-      if (!session) {
+      if (!session || session.expiresAt < Date.now()) {
         return createErrorResponse("AUTH_006", "Invalid or expired session");
       }
 
@@ -446,10 +481,16 @@ export const apiClient = {
         return createErrorResponse("USER_001", "User not found");
       }
 
-      // Update user
+      // Update user, ignoring fields they may not change
+      const allowedUpdates = Object.fromEntries(
+        Object.entries(updates).filter(
+          ([field, value]) =>
+            EDITABLE_PROFILE_FIELDS.includes(field) && typeof value === "string"
+        )
+      );
       storage.users[userIndex] = {
         ...storage.users[userIndex],
-        ...updates,
+        ...allowedUpdates,
       };
 
       return createResponse(storage.users[userIndex]);
@@ -478,7 +519,7 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("WALLET_001", "Invalid amount");
       }
 
@@ -582,12 +623,17 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
       }
 
-      // Calculate fee (1% for amounts > $100, $2.99 flat for smaller amounts)
-      const fee = data.amount > 100 ? data.amount * 0.01 : 2.99;
+      // Any other currency would go through without charging a wallet
+      if (data.currency !== "USD" && data.currency !== "ETB") {
+        return createErrorResponse("TRANSACTION_005", "Unsupported currency");
+      }
+
+      // Calculate fee
+      const fee = getServiceFee(data.amount, data.currency);
       const totalCost = data.amount + fee;
 
       // Check balance based on currency
@@ -608,7 +654,7 @@ export const apiClient = {
       }
 
       // Get exchange rate
-      const exchangeRate = currentExchangeRate.usdToEtb;
+      const exchangeRate = getRateToEtb(data.currency);
 
       // Create transaction
       const transaction = {
@@ -708,7 +754,7 @@ export const apiClient = {
 
       const rate = rateResponse.data.rate;
       const convertedAmount = amount * rate;
-      const fee = amount > 100 ? amount * 0.01 : 2.99;
+      const fee = getServiceFee(amount, from);
 
       return createResponse({
         amount,
@@ -757,7 +803,6 @@ export const apiClient = {
 
       // Validate phone number
       if (!data.phone || data.phone.length < 10) {
-        console.log("[v0] Phone validation failed:", data.phone);
         return createErrorResponse("RECIPIENT_002", "Invalid phone number");
       }
 
@@ -768,12 +813,6 @@ export const apiClient = {
         !data.accountType ||
         !data.country
       ) {
-        console.log("[v0] Missing required fields:", {
-          name: data.name,
-          accountNumber: data.accountNumber,
-          accountType: data.accountType,
-          country: data.country,
-        });
         return createErrorResponse("RECIPIENT_003", "Missing required fields");
       }
 
@@ -965,7 +1004,7 @@ export const apiClient = {
       // }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("REQUEST_002", "Invalid amount");
       }
 
@@ -993,10 +1032,8 @@ export const apiClient = {
       };
 
       storage.moneyRequests.unshift(request);
-      console.log("[v0] New request added to storage:", request);
 
       // In real app, send notification to recipient via email/SMS
-      console.log(`[v0] Money request sent to ${data.fromEmail}`);
 
       return createResponse<MoneyRequestResponse>({
         id: request.id,
@@ -1039,7 +1076,7 @@ export const apiClient = {
       }
 
       // Check balance
-      const fee = request.amount > 100 ? request.amount * 0.01 : 2.99;
+      const fee = getServiceFee(request.amount, "USD");
       const totalCost = request.amount + fee;
 
       if (storage.walletBalances.usd < totalCost) {
@@ -1167,7 +1204,8 @@ export const apiClient = {
     async calculateFees(
       token: string | undefined,
       amount: number,
-      currency: string
+      currency: string,
+      bank?: string
     ): Promise<
       ApiResponse<{
         amount: number;
@@ -1185,16 +1223,16 @@ export const apiClient = {
       //   return createErrorResponse("AUTH_006", "Invalid or expired session");
       // }
 
-      if (amount <= 0) {
+      if (!isPositiveAmount(amount)) {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
       }
 
-      // Calculate fee (1% for amounts > $100, $2.99 flat for smaller amounts)
-      const fee = amount > 100 ? amount * 0.01 : 2.99;
+      // Calculate fee
+      const fee = getServiceFee(amount, currency, bank);
       const total = amount + fee;
 
       // Get exchange rate
-      const exchangeRate = currentExchangeRate.usdToEtb;
+      const exchangeRate = getRateToEtb(currency);
       const convertedAmount = amount * exchangeRate;
 
       return createResponse({
@@ -1208,7 +1246,11 @@ export const apiClient = {
 
     async initiate(
       token: string | undefined,
-      data: CreateTransactionRequest & { requireOTP?: boolean }
+      data: CreateTransactionRequest & {
+        requireOTP?: boolean;
+        exchangeRate?: number;
+        bank?: string;
+      }
     ): Promise<
       ApiResponse<{
         transactionId: string;
@@ -1233,16 +1275,25 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
       }
 
+      const currency = data.currency ?? "USD";
+      if (currency !== "USD" && currency !== "ETB") {
+        return createErrorResponse("TRANSACTION_005", "Unsupported currency");
+      }
+
       // Calculate fee
-      const fee = data.amount > 100 ? data.amount * 0.01 : 2.99;
+      const fee = getServiceFee(data.amount, currency, data.bank);
       const totalCost = data.amount + fee;
 
       // Check balance
-      if (storage.walletBalances.usd < totalCost) {
+      const balance =
+        currency === "ETB"
+          ? storage.walletBalances.etb
+          : storage.walletBalances.usd;
+      if (balance < totalCost) {
         return createErrorResponse("TRANSACTION_004", "Insufficient balance");
       }
 
@@ -1257,6 +1308,33 @@ export const apiClient = {
 
       // Create pending transaction
       const transactionId = generateId();
+
+      // Keep the rate the user was quoted, which depends on the bank they chose
+      const isQuoteValid =
+        currency === "USD" &&
+        Number.isFinite(data.exchangeRate) &&
+        data.exchangeRate! > 0;
+
+      const banks = await getBankExchangeRates();
+
+      for (const [id, transfer] of storage.pendingTransfers) {
+        if (transfer.expiresAt < Date.now()) {
+          storage.pendingTransfers.delete(id);
+        }
+      }
+      storage.pendingTransfers.set(transactionId, {
+        recipientId: recipient.id,
+        recipientName: recipient.name,
+        recipientPhone: recipient.phone,
+        recipientAccount: recipient.accountNumber,
+        bankName: data.bank ? banks[data.bank]?.name : undefined,
+        amount: data.amount,
+        currency,
+        fee,
+        exchangeRate: isQuoteValid ? data.exchangeRate! : getRateToEtb(currency),
+        message: cleanMessage(data.message),
+        expiresAt: Date.now() + TRANSFER_EXPIRY_MS,
+      });
 
       return createResponse({
         transactionId,
@@ -1280,20 +1358,61 @@ export const apiClient = {
       // In real app, verify OTP if required
       // For mock, skip OTP verification
 
-      // This would normally retrieve the pending transaction
-      // For mock, we'll just return success with proper details
-      return createResponse<TransactionResponse>({
+      const transfer = storage.pendingTransfers.get(transactionId);
+      if (!transfer || transfer.expiresAt < Date.now()) {
+        return createErrorResponse(
+          "TRANSACTION_006",
+          "Transfer not found or expired. Please start again."
+        );
+      }
+
+      // Confirming again returns the same result instead of charging twice
+      if (transfer.result) {
+        return createResponse(transfer.result);
+      }
+
+      // The balance may have changed since the transfer was started
+      const wallet = transfer.currency === "ETB" ? "etb" : "usd";
+      const totalCost = transfer.amount + transfer.fee;
+      if (storage.walletBalances[wallet] < totalCost) {
+        return createErrorResponse("TRANSACTION_004", "Insufficient balance");
+      }
+      storage.walletBalances[wallet] = roundToCents(
+        storage.walletBalances[wallet] - totalCost
+      );
+
+      const transaction = {
         id: transactionId,
-        status: "completed",
-        amount: 100,
-        currency: "USD",
-        fee: 2.99,
-        exchangeRate: currentExchangeRate.usdToEtb,
-        recipientName: "Mock Recipient",
+        type: "sent" as const,
+        recipientId: transfer.recipientId,
+        recipientName: transfer.recipientName,
+        recipientPhone: transfer.recipientPhone,
+        recipientAccount: transfer.recipientAccount,
+        bankName: transfer.bankName,
+        amount: transfer.amount,
+        currency: transfer.currency,
+        status: "completed" as const,
+        date: new Date().toISOString(),
+        fee: transfer.fee,
+        exchangeRate: transfer.exchangeRate,
+        message: transfer.message,
         referenceNumber: generateReferenceNumber(),
-        createdAt: new Date().toISOString(),
+      };
+      storage.transactions.unshift(transaction);
+
+      transfer.result = {
+        id: transaction.id,
+        status: transaction.status,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        fee: transaction.fee,
+        exchangeRate: transaction.exchangeRate,
+        recipientName: transaction.recipientName,
+        referenceNumber: transaction.referenceNumber,
+        createdAt: transaction.date,
         estimatedDelivery: new Date(Date.now() + 10 * 60 * 1000).toISOString(), // 10 minutes for faster feedback
-      });
+      };
+      return createResponse(transfer.result);
     },
   },
 
@@ -1562,7 +1681,7 @@ export const apiClient = {
       // In real app, file SAR (Suspicious Activity Report) with FinCEN
       const reportId = `SAR-${generateId()}`;
 
-      console.log(`[v0] Suspicious activity reported: ${reportId}`, data);
+      console.log(`[v0] Suspicious activity reported: ${reportId}`);
 
       return createResponse({
         reportId,
@@ -1730,12 +1849,12 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
       }
 
       // Calculate fee
-      const fee = data.amount > 100 ? data.amount * 0.01 : 2.99;
+      const fee = getServiceFee(data.amount, "USD", data.providerId);
       const totalCost = data.amount + fee;
 
       // Check balance
@@ -1896,6 +2015,11 @@ export const apiClient = {
           "GIFT_002",
           `Product only available for ${product.deliveryType}`
         );
+      }
+
+      // Validate quantity. A negative one would add money to the wallet.
+      if (!Number.isInteger(data.quantity) || data.quantity < 1) {
+        return createErrorResponse("GIFT_004", "Invalid quantity");
       }
 
       // Calculate total
@@ -2144,7 +2268,10 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount < product.minimumInvestment) {
+      if (
+        !isPositiveAmount(data.amount) ||
+        data.amount < product.minimumInvestment
+      ) {
         return createErrorResponse(
           "INVESTMENT_003",
           `Minimum investment amount is $${product.minimumInvestment}`
@@ -2337,8 +2464,6 @@ export const apiClient = {
       linkedBanks.push(bankAccount);
       setLinkedBanks(linkedBanks);
 
-      console.log("[v0] Bank account linked:", bankAccount.bankName, last4);
-
       return createResponse({
         accountId: bankAccount.id,
         bankName: bankAccount.bankName,
@@ -2455,7 +2580,7 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("WALLET_001", "Invalid amount");
       }
 
@@ -2524,7 +2649,7 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("WALLET_001", "Invalid amount");
       }
 

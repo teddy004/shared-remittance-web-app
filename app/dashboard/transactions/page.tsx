@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { TransactionRow } from "@/components/transaction-row"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Search, Filter } from "@/lib/icons"
+import { authHeaders } from "@/lib/auth-headers"
 
 interface Transaction {
   id: string
@@ -30,7 +31,7 @@ export default function TransactionsPage() {
 
   const loadTransactions = async () => {
     try {
-      const res = await fetch("/api/transactions")
+      const res = await fetch("/api/transactions", { headers: authHeaders() })
       const data = await res.json()
       if (data.success) {
         setTransactions(data.data)

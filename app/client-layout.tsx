@@ -2,6 +2,7 @@
 import type React from "react"
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
+import { PageContent } from "@/components/page-content"
 import { usePathname } from "next/navigation"
 
 export default function AppContent({
@@ -14,7 +15,9 @@ export default function AppContent({
   return (
     <>
       {!isDashboard && <Header />}
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        <PageContent>{children}</PageContent>
+      </main>
       {!isDashboard && <Footer />}
     </>
   )

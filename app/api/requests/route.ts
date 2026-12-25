@@ -3,7 +3,21 @@ import { apiClient } from "@/lib/api-client";
 
 export async function GET(request: NextRequest) {
   try {
-    // Demo - no auth required
+    const token = request.headers.get("Authorization")?.replace("Bearer ", "");
+
+    if (!token) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "AUTH_007",
+            message: "No authorization token provided",
+          },
+        },
+        { status: 401 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const filters = {
       status: searchParams.get("status") || undefined,
@@ -12,13 +26,10 @@ export async function GET(request: NextRequest) {
         : undefined,
     };
 
-    const response = await apiClient.moneyRequests.getAll(
-      "demo_token",
-      filters
-    );
+    const response = await apiClient.moneyRequests.getAll(token, filters);
 
     return NextResponse.json(response, {
-      status: response.success ? 200 : 500,
+      status: response.success ? 200 : 401,
     });
   } catch (error) {
     return NextResponse.json(

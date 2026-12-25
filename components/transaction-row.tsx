@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { StatusBadge } from "@/components/status-badge"
 import { ArrowUpRight, ArrowDownLeft } from "@/lib/icons"
@@ -12,14 +13,17 @@ interface TransactionRowProps {
     type: "sent" | "received" | "request";
     status: "completed" | "pending" | "failed";
     amount: number;
+    currency?: string;
     date: string;
   }
-  onClick?: () => void
 }
 
-export function TransactionRow({ transaction, onClick }: TransactionRowProps) {
+export function TransactionRow({ transaction }: TransactionRowProps) {
+  const router = useRouter()
   const isSent = transaction.type === "sent"
   const isReceived = transaction.type === "received"
+  // Only completed transfers the user sent have a receipt
+  const hasReceipt = isSent && transaction.status === "completed"
 
   const getInitials = (name: string) => {
     return name
@@ -43,8 +47,12 @@ export function TransactionRow({ transaction, onClick }: TransactionRowProps) {
 
   return (
     <button
-      onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-lg p-3 text-left transition-colors hover:bg-muted/50"
+      onClick={() => router.push(`/dashboard/transactions/${transaction.id}/receipt`)}
+      disabled={!hasReceipt}
+      className={cn(
+        "flex w-full items-center gap-3 rounded-lg p-3 text-left transition-colors",
+        hasReceipt && "cursor-pointer hover:bg-muted/50",
+      )}
     >
       <div className="relative">
         <Avatar className="h-10 w-10">
@@ -72,7 +80,9 @@ export function TransactionRow({ transaction, onClick }: TransactionRowProps) {
               isSent ? "text-destructive" : isReceived ? "text-success" : "text-foreground",
             )}
           >
-            {isSent ? "-" : "+"}${transaction.amount.toFixed(2)}
+            {isSent ? "-" : "+"}
+            {transaction.currency === "ETB" ? "ETB " : "$"}
+            {transaction.amount.toFixed(2)}
           </p>
         </div>
         <div className="flex items-center justify-between">

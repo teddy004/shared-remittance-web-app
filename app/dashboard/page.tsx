@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,17 +26,95 @@ import {
   ArrowRight,
 } from "@/lib/icons";
 import { useAuth } from "@/lib/auth-context";
+import { authHeaders } from "@/lib/auth-headers";
 import {
   fetchAllExchangeRates,
   currencyInfo,
   type Currency,
 } from "@/lib/exchange-rates";
 
+// Simulated bank rates, in ETB per unit of the currency baseRate is for
+const getBankRates = (baseRate: number) => {
+  return [
+    {
+      id: "cbe",
+      name: "Commercial Bank of Ethiopia",
+      buyRate: baseRate - 0.5,
+      sellRate: baseRate + 0.5,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "dashen",
+      name: "Dashen Bank",
+      buyRate: baseRate - 0.3,
+      sellRate: baseRate + 0.7,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "awash",
+      name: "Awash Bank",
+      buyRate: baseRate - 0.4,
+      sellRate: baseRate + 0.6,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "boa",
+      name: "Bank of Abyssinia",
+      buyRate: baseRate - 0.6,
+      sellRate: baseRate + 0.4,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "wegagen",
+      name: "Wegagen Bank",
+      buyRate: baseRate - 0.45,
+      sellRate: baseRate + 0.55,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "nib",
+      name: "Nib International Bank",
+      buyRate: baseRate - 0.35,
+      sellRate: baseRate + 0.65,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "coop",
+      name: "Cooperative Bank of Oromia",
+      buyRate: baseRate - 0.55,
+      sellRate: baseRate + 0.45,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+    {
+      id: "united",
+      name: "United Bank",
+      buyRate: baseRate - 0.4,
+      sellRate: baseRate + 0.6,
+      spread: 1.0,
+      lastUpdated: new Date().toISOString(),
+      isOpen: true,
+    },
+  ];
+};
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const [walletBalance, setWalletBalance] = useState({ usd: 0, etb: 0 });
   const [transactions, setTransactions] = useState([]);
-  const [exchangeRate, setExchangeRate] = useState(0);
   const [loading, setLoading] = useState(true);
 
   // Currency converter state
@@ -45,140 +123,60 @@ export default function DashboardPage() {
   const [converterFromCurrency, setConverterFromCurrency] =
     useState<Currency>("USD");
   const [convertedAmount, setConvertedAmount] = useState<number | null>(null);
-  const [rates, setRates] = useState<any[]>([]);
   const [allRates, setAllRates] = useState<Record<Currency, number> | null>(
     null
+  );
+  const rates = useMemo(
+    () => (allRates ? getBankRates(allRates[converterFromCurrency]) : []),
+    [allRates, converterFromCurrency]
   );
 
   useEffect(() => {
     loadDashboardData();
+    loadRates();
   }, []);
 
-  const loadDashboardData = async () => {
+  const loadBalance = async () => {
     try {
       // Demo - no auth required
-      const balanceRes = await fetch("/api/wallet/balance");
-      const balanceData = await balanceRes.json();
-      if (balanceData.success) {
-        setWalletBalance(balanceData.data);
+      const res = await fetch("/api/wallet/balance");
+      const data = await res.json();
+      if (data.success) {
+        setWalletBalance(data.data);
       }
-
-      const txRes = await fetch("/api/transactions?limit=5");
-      const txData = await txRes.json();
-      if (txData.success) {
-        setTransactions(txData.data);
-      }
-
-      const rateRes = await fetch("/api/fx/rate?from=USD&to=ETB");
-      const rateData = await rateRes.json();
-      if (rateData.success) {
-        setExchangeRate(rateData.data.rate);
-      }
-
-      // Load exchange rates for converter
-      const allRatesData = await fetchAllExchangeRates();
-      setAllRates(allRatesData);
-
-      // Load bank rates for converter
-      await loadBankRates("USD");
     } catch (error) {
-      console.error("[v0] Error loading dashboard data:", error);
-    } finally {
-      setLoading(false);
+      console.error("[v0] Error loading balance:", error);
     }
   };
 
-  const loadBankRates = async (currency: Currency) => {
-    let baseRate: number;
-    if (!allRates) {
-      const rates = await fetchAllExchangeRates();
-      setAllRates(rates);
-      baseRate = rates[currency];
-    } else {
-      baseRate = allRates[currency];
+  const loadTransactions = async () => {
+    try {
+      const res = await fetch("/api/transactions?limit=5", {
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTransactions(data.data);
+      }
+    } catch (error) {
+      console.error("[v0] Error loading transactions:", error);
     }
+  };
 
-    const bankRates = [
-      {
-        id: "cbe",
-        name: "Commercial Bank of Ethiopia",
-        buyRate: baseRate - 0.5,
-        sellRate: baseRate + 0.5,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "dashen",
-        name: "Dashen Bank",
-        buyRate: baseRate - 0.3,
-        sellRate: baseRate + 0.7,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "awash",
-        name: "Awash Bank",
-        buyRate: baseRate - 0.4,
-        sellRate: baseRate + 0.6,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "boa",
-        name: "Bank of Abyssinia",
-        buyRate: baseRate - 0.6,
-        sellRate: baseRate + 0.4,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "wegagen",
-        name: "Wegagen Bank",
-        buyRate: baseRate - 0.45,
-        sellRate: baseRate + 0.55,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "nib",
-        name: "Nib International Bank",
-        buyRate: baseRate - 0.35,
-        sellRate: baseRate + 0.65,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "coop",
-        name: "Cooperative Bank of Oromia",
-        buyRate: baseRate - 0.55,
-        sellRate: baseRate + 0.45,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-      {
-        id: "united",
-        name: "United Bank",
-        buyRate: baseRate - 0.4,
-        sellRate: baseRate + 0.6,
-        spread: 1.0,
-        lastUpdated: new Date().toISOString(),
-        isOpen: true,
-      },
-    ];
+  const loadDashboardData = async () => {
+    await Promise.all([loadBalance(), loadTransactions()]);
+    setLoading(false);
+  };
 
-    setRates(bankRates);
+  // Only the calculator needs rates, so the rest of the page never waits for them.
+  const loadRates = async () => {
+    setAllRates(await fetchAllExchangeRates());
   };
 
   const handleRefresh = () => {
     setLoading(true);
     loadDashboardData();
+    loadRates();
   };
 
   // Currency converter logic
@@ -335,9 +333,12 @@ export default function DashboardPage() {
                   <select
                     value={selectedBank}
                     onChange={(e) => setSelectedBank(e.target.value)}
+                    disabled={rates.length === 0}
                     className="w-full rounded-md border border-gray-300 px-2 py-1 text-sm focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500"
                   >
-                    <option value="">Select Bank</option>
+                    <option value="">
+                      {rates.length === 0 ? "Loading rates..." : "Select Bank"}
+                    </option>
                     {rates.map((bank) => (
                       <option key={bank.id} value={bank.id}>
                         {bank.name}

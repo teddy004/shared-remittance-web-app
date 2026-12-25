@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Shield, CheckCircle2, Edit } from "lucide-react"
 import { mockServiceProviders, currentExchangeRate } from "@/lib/mock-data"
+import { getServiceFee } from "@/lib/fees"
 
 export default function MarketplaceReviewPage() {
   const router = useRouter()
@@ -23,7 +24,7 @@ export default function MarketplaceReviewPage() {
   }
 
   const numericAmount = Number.parseFloat(amount)
-  const transferFee = 1.99 // Lower fee for institutional payments
+  const transferFee = getServiceFee(numericAmount, "USD", provider.id)
   const totalAmount = numericAmount + transferFee
   const amountInETB = numericAmount * currentExchangeRate.usdToEtb
 
