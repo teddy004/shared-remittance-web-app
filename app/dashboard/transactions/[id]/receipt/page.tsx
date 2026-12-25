@@ -7,7 +7,12 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle, Download, Share2, ArrowLeft, Printer } from "@/lib/icons";
 import { useAuth } from "@/lib/auth-context";
 import { authHeaders } from "@/lib/auth-headers";
-import { addEthiopicFont, drawText, hasEthiopicText } from "@/lib/pdf-fonts";
+import {
+  addEthiopicFont,
+  drawText,
+  hasEthiopicText,
+  removeEmoji,
+} from "@/lib/pdf-fonts";
 import jsPDF from "jspdf";
 
 interface ReceiptTransaction {
@@ -254,14 +259,15 @@ export default function TransactionReceiptPage() {
       yPosition += 15;
 
       // Message (if exists)
-      if (transaction.message) {
+      const message = removeEmoji(transaction.message ?? "");
+      if (message) {
         pdf.setFont("helvetica", "bold");
         pdf.setFontSize(12);
         pdf.text("Message:", 20, yPosition);
 
         yPosition += 10;
         pdf.setFontSize(10);
-        drawText(pdf, `"${transaction.message}"`, 25, yPosition);
+        drawText(pdf, `"${message}"`, 25, yPosition, 160);
       }
 
       // Footer
@@ -489,7 +495,7 @@ export default function TransactionReceiptPage() {
             {transaction.message && (
               <div>
                 <h3 className="font-semibold text-lg mb-3">Message</h3>
-                <p className="text-muted-foreground italic">
+                <p className="break-words text-muted-foreground italic">
                   "{transaction.message}"
                 </p>
               </div>

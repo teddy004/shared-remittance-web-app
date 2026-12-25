@@ -186,7 +186,7 @@ export default function SendAmountPage() {
   const handleContinue = () => {
     if (numericAmount > 0 && selectedBank && currentBalance >= totalAmount) {
       router.push(
-        `/dashboard/send/review?recipient=${recipientId}&amount=${amount}&currency=${currency}&bank=${selectedBank}&rate=${bankRate}`
+        `/dashboard/send/message?recipient=${recipientId}&amount=${amount}&currency=${currency}&bank=${selectedBank}&rate=${bankRate}`
       );
     }
   };

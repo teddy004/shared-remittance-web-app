@@ -21,6 +21,7 @@ export default function SendReviewPage() {
   const currency = searchParams.get("currency");
   const bank = searchParams.get("bank");
   const rate = searchParams.get("rate");
+  const message = searchParams.get("message");
 
   const [recipient, setRecipient] = useState<any>(null);
   const [countdown, setCountdown] = useState(600); // 10 minutes
@@ -88,6 +89,7 @@ export default function SendReviewPage() {
           bank,
           exchangeRate,
           fee: transferFee,
+          message: message || undefined,
         }),
       });
 
@@ -188,7 +190,9 @@ export default function SendReviewPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => router.back()}
+            onClick={() =>
+              router.push(`/dashboard/send/amount?recipient=${recipientId}`)
+            }
             className="gap-2"
           >
             <Edit className="h-4 w-4" />
@@ -241,6 +245,27 @@ export default function SendReviewPage() {
             <Clock className="h-4 w-4" />
             <span>Estimated delivery: Within 10 minutes</span>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Message */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle>Message</CardTitle>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => router.push(`/dashboard/send/message?${searchParams}`)}
+            className="gap-2"
+          >
+            <Edit className="h-4 w-4" />
+            {message ? "Edit" : "Add"}
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <p className="break-words text-muted-foreground">
+            {message || "No message"}
+          </p>
         </CardContent>
       </Card>
 

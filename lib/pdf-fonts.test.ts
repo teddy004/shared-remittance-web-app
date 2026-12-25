@@ -2,11 +2,23 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import jsPDF from "jspdf";
-import { addEthiopicFont, drawText, hasEthiopicText } from "./pdf-fonts";
+import {
+  addEthiopicFont,
+  drawText,
+  hasEthiopicText,
+  removeEmoji,
+} from "./pdf-fonts";
 
 it("detects Ethiopic letters", () => {
   expect(hasEthiopicText("Name: ትግስት አለሙ")).toBe(true);
   expect(hasEthiopicText("Name: Tigist Alemu")).toBe(false);
+});
+
+it("removes emoji but keeps other text", () => {
+  expect(removeEmoji("Happy 🎂 Birthday 2026! ❤️👍🏽 እንኳን")).toBe(
+    "Happy Birthday 2026! እንኳን"
+  );
+  expect(removeEmoji("🎉")).toBe("");
 });
 
 it("writes Amharic names with real Amharic letters", async () => {

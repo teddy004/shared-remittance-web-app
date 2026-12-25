@@ -27,8 +27,21 @@ export async function addEthiopicFont(pdf: jsPDF) {
   pdf.addFont(ETHIOPIC_FONT_FILE, ETHIOPIC_FONT, "normal");
 }
 
-/** Writes a line in Helvetica, or in the Ethiopic font if the line needs it. */
-export function drawText(pdf: jsPDF, text: string, x: number, y: number) {
+const EMOJI =
+  /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D\uFE0F\u20E3]/gu;
+
+/** PDF fonts have no emoji and would print them as nonsense. */
+export const removeEmoji = (text: string) =>
+  text.replace(EMOJI, "").replace(/ +/g, " ").trim();
+
+/** Writes text in Helvetica, or in the Ethiopic font if the text needs it. */
+export function drawText(
+  pdf: jsPDF,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth?: number
+) {
   pdf.setFont(hasEthiopicText(text) ? ETHIOPIC_FONT : "helvetica", "normal");
-  pdf.text(text, x, y);
+  pdf.text(text, x, y, maxWidth ? { maxWidth } : undefined);
 }

@@ -63,6 +63,15 @@ interface PendingTransfer {
 // Matches the rate lock shown on the review page
 const TRANSFER_EXPIRY_MS = 10 * 60 * 1000;
 
+const MAX_MESSAGE_LENGTH = 200;
+
+// Tidies a message from the user: one line, limited length, or nothing
+const cleanMessage = (message: unknown) =>
+  typeof message === "string"
+    ? message.replace(/\s+/g, " ").trim().slice(0, MAX_MESSAGE_LENGTH) ||
+      undefined
+    : undefined;
+
 const roundToCents = (value: number) => Math.round(value * 100) / 100;
 
 // In-memory storage for mock data (simulates database)
@@ -1290,7 +1299,7 @@ export const apiClient = {
         currency,
         fee,
         exchangeRate: isQuoteValid ? data.exchangeRate! : getRateToEtb(currency),
-        message: data.message,
+        message: cleanMessage(data.message),
         expiresAt: Date.now() + TRANSFER_EXPIRY_MS,
       });
 

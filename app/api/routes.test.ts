@@ -110,6 +110,7 @@ describe("confirming a transfer", () => {
       currency: "USD",
       exchangeRate: 149.8,
       bank: "cbe",
+      message: `  For\nschool   fees ${"x".repeat(300)}`,
     });
     expect((await balance()).usd).toBe(before.usd); // nothing taken yet
 
@@ -152,6 +153,7 @@ describe("confirming a transfer", () => {
       recipientPhone: "+251-911-234567",
       recipientAccount: "1000123456789",
       bankName: "Commercial Bank of Ethiopia (CBE)",
+      message: `For school fees ${"x".repeat(184)}`,
       referenceNumber: bodies[0].data.referenceNumber,
     });
   }, 20_000);
