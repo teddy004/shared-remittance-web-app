@@ -24,6 +24,14 @@ export function secureRandomDigits(length: number): string {
     .padStart(length, "0");
 }
 
+/** Random hex string holding the given number of random bytes. */
+export function secureRandomHex(bytes: number): string {
+  return Array.from(
+    globalThis.crypto.getRandomValues(new Uint8Array(bytes)),
+    (byte) => byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
 /** Reference numbers look like ZMN-2026-012345, or ZMN-MKT-012345. */
 export function generateReferenceNumber(
   segment: string = new Date().getFullYear().toString()

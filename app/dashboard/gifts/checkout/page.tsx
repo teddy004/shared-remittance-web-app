@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 export default function GiftCheckoutPage() {
   const searchParams = useSearchParams()
   const productId = searchParams.get("id")
-  const quantity = Number.parseInt(searchParams.get("quantity") || "1")
+  const quantity = Math.max(1, Number.parseInt(searchParams.get("quantity") || "1") || 1)
 
   const [recipientName, setRecipientName] = useState("")
   const [recipientPhone, setRecipientPhone] = useState("")

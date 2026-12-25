@@ -32,14 +32,36 @@ import {
   getBankExchangeRates,
 } from "./exchange-rates";
 import { getServiceFee } from "./fees";
-import { generateReferenceNumber, secureRandomDigits } from "./secure-random";
+import {
+  generateReferenceNumber,
+  secureRandomDigits,
+  secureRandomHex,
+} from "./secure-random";
 
 // Simulated delay for realistic API behavior
 const delay = (ms = 500) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Generate unique IDs
-const generateId = () =>
-  `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+const generateId = () => `${Date.now()}-${secureRandomHex(8)}`;
+
+// Long enough that a session token can't be guessed
+const generateSessionToken = () => `mock_token_${secureRandomHex(32)}`;
+
+// Rejects anything that isn't a real number above zero, such as "5" or NaN
+const isPositiveAmount = (amount: unknown) =>
+  typeof amount === "number" && Number.isFinite(amount) && amount > 0;
+
+// What users may change about themselves. KYC status, id, email and phone are
+// left out because they are set or verified by us.
+const EDITABLE_PROFILE_FIELDS = [
+  "name",
+  "country",
+  "dateOfBirth",
+  "nationality",
+  "address",
+  "occupation",
+  "avatar",
+];
 
 // ETB is already the payout currency, so it converts 1 to 1
 const getRateToEtb = (currency: string) =>
@@ -248,7 +270,7 @@ export const apiClient = {
       storage.users.push(newUser);
 
       // Generate session token
-      const token = `mock_token_${generateId()}`;
+      const token = generateSessionToken();
       const expiresIn = 3600 * 24 * 7; // 7 days
       storage.sessions.set(token, {
         userId: newUser.id,
@@ -300,7 +322,7 @@ export const apiClient = {
       }
 
       // Generate session token
-      const token = `mock_token_${generateId()}`;
+      const token = generateSessionToken();
       const expiresIn = 3600 * 24 * 7; // 7 days
       storage.sessions.set(token, {
         userId: user.id,
@@ -374,7 +396,7 @@ export const apiClient = {
 
       const user = storage.users.find((u) => u.email === data.email); // Changed from Array.from(storage.users.values())
       if (user) {
-        const token = `mock_token_${generateId()}`;
+        const token = generateSessionToken();
         const expiresIn = 3600 * 24 * 7; // 7 days
         storage.sessions.set(token, {
           userId: user.id,
@@ -450,7 +472,7 @@ export const apiClient = {
       await delay(500);
 
       const session = storage.sessions.get(token);
-      if (!session) {
+      if (!session || session.expiresAt < Date.now()) {
         return createErrorResponse("AUTH_006", "Invalid or expired session");
       }
 
@@ -459,10 +481,16 @@ export const apiClient = {
         return createErrorResponse("USER_001", "User not found");
       }
 
-      // Update user
+      // Update user, ignoring fields they may not change
+      const allowedUpdates = Object.fromEntries(
+        Object.entries(updates).filter(
+          ([field, value]) =>
+            EDITABLE_PROFILE_FIELDS.includes(field) && typeof value === "string"
+        )
+      );
       storage.users[userIndex] = {
         ...storage.users[userIndex],
-        ...updates,
+        ...allowedUpdates,
       };
 
       return createResponse(storage.users[userIndex]);
@@ -491,7 +519,7 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("WALLET_001", "Invalid amount");
       }
 
@@ -595,8 +623,13 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
+      }
+
+      // Any other currency would go through without charging a wallet
+      if (data.currency !== "USD" && data.currency !== "ETB") {
+        return createErrorResponse("TRANSACTION_005", "Unsupported currency");
       }
 
       // Calculate fee
@@ -971,7 +1004,7 @@ export const apiClient = {
       // }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("REQUEST_002", "Invalid amount");
       }
 
@@ -1190,7 +1223,7 @@ export const apiClient = {
       //   return createErrorResponse("AUTH_006", "Invalid or expired session");
       // }
 
-      if (amount <= 0) {
+      if (!isPositiveAmount(amount)) {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
       }
 
@@ -1242,7 +1275,7 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (!Number.isFinite(data.amount) || data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
       }
 
@@ -1816,7 +1849,7 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("TRANSACTION_003", "Invalid amount");
       }
 
@@ -1982,6 +2015,11 @@ export const apiClient = {
           "GIFT_002",
           `Product only available for ${product.deliveryType}`
         );
+      }
+
+      // Validate quantity. A negative one would add money to the wallet.
+      if (!Number.isInteger(data.quantity) || data.quantity < 1) {
+        return createErrorResponse("GIFT_004", "Invalid quantity");
       }
 
       // Calculate total
@@ -2230,7 +2268,10 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount < product.minimumInvestment) {
+      if (
+        !isPositiveAmount(data.amount) ||
+        data.amount < product.minimumInvestment
+      ) {
         return createErrorResponse(
           "INVESTMENT_003",
           `Minimum investment amount is $${product.minimumInvestment}`
@@ -2539,7 +2580,7 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("WALLET_001", "Invalid amount");
       }
 
@@ -2608,7 +2649,7 @@ export const apiClient = {
       }
 
       // Validate amount
-      if (data.amount <= 0) {
+      if (!isPositiveAmount(data.amount)) {
         return createErrorResponse("WALLET_001", "Invalid amount");
       }
 
